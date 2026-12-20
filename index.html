@@ -58,7 +58,6 @@ button:active{transform:translateY(4px);box-shadow:0 2px 0 #99220a}
   <button id="again">Jogar Novamente</button>
   <button id="mn" class="alt">Menu</button>
 </div>
-
 <script>
 window.addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
@@ -123,7 +122,6 @@ window.addEventListener('DOMContentLoaded', () => {
       camera.updateProjectionMatrix();
       renderer.setSize(innerWidth, innerHeight);
     });
-
     scene.add(new THREE.HemisphereLight(0xffffff, 0x3c4b75, 1.15));
     const sun = new THREE.DirectionalLight(0xfff5dc, 1.4);
     sun.position.set(14, 26, 16);
@@ -198,7 +196,6 @@ window.addEventListener('DOMContentLoaded', () => {
       g.position.z = z; scene.add(g); props.push(g);
     }
     for (let i = 0; i < 16; i++) makeSubwayScenery(10 - i * 9.5, i);
-
     const playerMesh = new THREE.Group();
     scene.add(playerMesh);
 
@@ -250,7 +247,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const charHolder = new THREE.Group();
     playerMesh.add(charHolder);
 
-    let model3D = null, mixer = null, clips = [], activeAction = null, baseScale = 1, baseY = 0;
+    let model3D = null, mixer = null, clips = [], activeAction = null;
+    let bones = { spine: null, armL: null, armR: null, foreArmL: null, foreArmR: null, thighL: null, thighR: null, shinL: null, shinR: null };
+    let restRot = {};
 
     function applyStyle(ch) {
       hoverBoard.userData.graphicMat.color.setHex(ch.board);
@@ -269,24 +268,47 @@ window.addEventListener('DOMContentLoaded', () => {
       $('chb').classList.remove('hide');
     }
 
+    function findSkeletonBones(root) {
+      root.traverse(o => {
+        if (!o.isBone) return;
+        const n = o.name.toLowerCase();
+        if (!bones.spine && /spine1|spine_01|chest|upperchest|spine/.test(n)) bones.spine = o;
+        if (/left|l_|_l|\.l/.test(n)) {
+          if (!bones.armL && /upperarm|arm|shoulder/.test(n) && !/fore|lower|hand|clav/.test(n)) bones.armL = o;
+          if (!bones.foreArmL && /forearm|lowerarm|elbow/.test(n)) bones.foreArmL = o;
+          if (!bones.thighL && /upleg|thigh|hip/.test(n) && !/shin|calf|lower|foot/.test(n)) bones.thighL = o;
+          if (!bones.shinL && /shin|calf|lowerleg|knee/.test(n)) bones.shinL = o;
+        }
+        if (/right|r_|_r|\.r/.test(n)) {
+          if (!bones.armR && /upperarm|arm|shoulder/.test(n) && !/fore|lower|hand|clav/.test(n)) bones.armR = o;
+          if (!bones.foreArmR && /forearm|lowerarm|elbow/.test(n)) bones.foreArmR = o;
+          if (!bones.thighR && /upleg|thigh|hip/.test(n) && !/shin|calf|lower|foot/.test(n)) bones.thighR = o;
+          if (!bones.shinR && /shin|calf|lowerleg|knee/.test(n)) bones.shinR = o;
+        }
+      });
+      for (const k in bones) {
+        if (bones[k]) restRot[k] = bones[k].rotation.clone();
+      }
+    }
+
     const loader = new THREE.GLTFLoader();
     loader.load(
       './scene.gltf',
       (gltf) => {
         model3D = gltf.scene;
+        model3D.rotation.y = Math.PI;
 
         const box = new THREE.Box3().setFromObject(model3D);
         const size = new THREE.Vector3();
         box.getSize(size);
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        baseScale = 2.15 / maxDim;
-        model3D.scale.set(baseScale, baseScale, baseScale);
+        const sc = 2.15 / maxDim;
+        model3D.scale.set(sc, sc, sc);
 
         const boxScaled = new THREE.Box3().setFromObject(model3D);
         const center = new THREE.Vector3();
         boxScaled.getCenter(center);
         model3D.position.set(-center.x, -boxScaled.min.y, -center.z);
-        baseY = -boxScaled.min.y;
 
         model3D.traverse(o => {
           if (o.isMesh) {
@@ -296,6 +318,7 @@ window.addEventListener('DOMContentLoaded', () => {
         });
 
         charHolder.add(model3D);
+        findSkeletonBones(model3D);
 
         if (gltf.animations && gltf.animations.length > 0) {
           mixer = new THREE.AnimationMixer(model3D);
@@ -314,6 +337,7 @@ window.addEventListener('DOMContentLoaded', () => {
         setTimeout(showMenuButtons, 1500);
       }
     );
+
 
     const trainSideTex = (() => {
       const c = document.createElement('canvas'); c.width = 128; c.height = 128;
@@ -441,6 +465,48 @@ window.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => $('over').classList.remove('hide'), 550);
     }
 
+    function poseBones(mode, phase) {
+      for (const k in bones) {
+        if (bones[k] && restRot[k]) bones[k].rotation.copy(restRot[k]);
+      }
+      if (mode === 'run') {
+        const sL = Math.sin(phase), sR = Math.sin(phase + Math.PI);
+        if (bones.thighL) bones.thighL.rotation.x += sL * 0.85;
+        if (bones.thighR) bones.thighR.rotation.x += sR * 0.85;
+        if (bones.shinL) bones.shinL.rotation.x += Math.max(0.15, -sL * 1.25);
+        if (bones.shinR) bones.shinR.rotation.x += Math.max(0.15, -sR * 1.25);
+        if (bones.armL) { bones.armL.rotation.z += 0.95; bones.armL.rotation.x += -sL * 0.75; }
+        if (bones.armR) { bones.armR.rotation.z -= 0.95; bones.armR.rotation.x += -sR * 0.75; }
+        if (bones.foreArmL) bones.foreArmL.rotation.x -= 0.7;
+        if (bones.foreArmR) bones.foreArmR.rotation.x -= 0.7;
+        if (bones.spine) bones.spine.rotation.x += 0.14;
+      } else if (mode === 'jump') {
+        if (bones.thighL) bones.thighL.rotation.x -= 0.85;
+        if (bones.shinL) bones.shinL.rotation.x += 1.25;
+        if (bones.thighR) bones.thighR.rotation.x += 0.35;
+        if (bones.shinR) bones.shinR.rotation.x += 0.65;
+        if (bones.armL) { bones.armL.rotation.z -= 0.5; bones.armL.rotation.x -= 0.8; }
+        if (bones.armR) { bones.armR.rotation.z += 0.5; bones.armR.rotation.x -= 0.8; }
+      } else if (mode === 'slide') {
+        if (bones.thighL) bones.thighL.rotation.x -= 1.25;
+        if (bones.shinL) bones.shinL.rotation.x += 1.65;
+        if (bones.thighR) bones.thighR.rotation.x -= 1.15;
+        if (bones.shinR) bones.shinR.rotation.x += 1.55;
+        if (bones.spine) bones.spine.rotation.x += 0.65;
+        if (bones.armL) { bones.armL.rotation.z += 0.65; bones.armL.rotation.x -= 0.45; }
+        if (bones.armR) { bones.armR.rotation.z -= 0.65; bones.armR.rotation.x -= 0.45; }
+      } else if (mode === 'surf') {
+        if (bones.thighL) { bones.thighL.rotation.x -= 0.35; bones.thighL.rotation.z += 0.18; }
+        if (bones.shinL) bones.shinL.rotation.x += 0.55;
+        if (bones.thighR) { bones.thighR.rotation.x -= 0.35; bones.thighR.rotation.z -= 0.18; }
+        if (bones.shinR) bones.shinR.rotation.x += 0.55;
+        if (bones.armL) bones.armL.rotation.z += 0.45;
+        if (bones.armR) bones.armR.rotation.z -= 0.45;
+      } else {
+        if (bones.armL) bones.armL.rotation.z += 1.05;
+        if (bones.armR) bones.armR.rotation.z -= 1.05;
+      }
+    }
     function animatePlayer(dt) {
       if (mixer) mixer.update(dt);
 
@@ -449,38 +515,42 @@ window.addEventListener('DOMContentLoaded', () => {
       const targetTilt = ((lane - 1) - tx) * -0.26;
       playerMesh.rotation.z += (targetTilt - playerMesh.rotation.z) * Math.min(1, dt * 14);
 
-      if (boardTimer > 0) {
+      const onBoard = boardTimer > 0;
+      if (onBoard) {
         boardTimer -= dt;
         hoverBoard.visible = true;
         hoverBoard.rotation.z = Math.sin(tm * 8) * 0.1;
-        charHolder.position.y = 0.16 + Math.sin(tm * 8) * 0.03;
-        charHolder.rotation.y = 0.85;
-        charHolder.rotation.x = 0;
-        charHolder.scale.set(1, 1, 1);
         if (boardTimer <= 0) { boardTimer = 0; hoverBoard.visible = false; }
-        return;
       }
 
-      charHolder.rotation.y = 0;
+      charHolder.scale.set(1, 1, 1);
 
       if (slide > 0) {
-        charHolder.scale.set(1.08, 0.52, 1.08);
-        charHolder.rotation.x = -0.55;
-        charHolder.position.y = 0;
+        charHolder.rotation.y = onBoard ? 0.65 : 0;
+        charHolder.rotation.x = 0.52;
+        charHolder.position.y = onBoard ? -0.32 : -0.45;
+        if (!mixer) poseBones('slide', tm * 15);
+      } else if (y > 0) {
+        charHolder.rotation.y = onBoard ? 0.85 : 0;
+        charHolder.rotation.x = -0.22;
+        charHolder.position.y = onBoard ? 0.16 : 0;
+        if (!mixer) poseBones('jump', tm * 15);
+      } else if (onBoard) {
+        charHolder.rotation.y = 0.85;
+        charHolder.rotation.x = 0;
+        charHolder.position.y = 0.16 + Math.sin(tm * 8) * 0.03;
+        if (!mixer) poseBones('surf', tm * 8);
+      } else if (run) {
+        const p = tm * 15;
+        charHolder.rotation.y = Math.sin(p) * 0.1;
+        charHolder.rotation.x = 0.15;
+        charHolder.position.y = Math.abs(Math.cos(p)) * 0.14;
+        if (!mixer) poseBones('run', p);
       } else {
-        charHolder.scale.set(1, 1, 1);
-        if (y > 0) {
-          charHolder.rotation.x = -0.25;
-          charHolder.position.y = 0;
-        } else if (run) {
-          const p = tm * 15;
-          charHolder.position.y = Math.abs(Math.cos(p)) * 0.14;
-          charHolder.rotation.x = 0.16;
-          charHolder.rotation.y = Math.sin(p) * 0.12;
-        } else {
-          charHolder.position.y = Math.abs(Math.sin(tm * 2.2)) * 0.04;
-          charHolder.rotation.x = 0;
-        }
+        charHolder.rotation.y = 0;
+        charHolder.rotation.x = 0;
+        charHolder.position.y = Math.abs(Math.sin(tm * 2.2)) * 0.04;
+        if (!mixer) poseBones('idle', tm * 2);
       }
     }
 
