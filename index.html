@@ -483,34 +483,26 @@ menuTxt();reset();requestAnimationFrame(frame);
 // ================= ÁREA DE ATUALIZAÇÕES FUTURAS (COLE ABAIXO) ============
 // =========================================================================
 window.TRILHO={scene,camera,renderer,CH,obs,coins,getPlayer:()=>playerMesh,getRig:()=>rig,onFrame:null};
-// =========================================================================
-// ================= ATUALIZAÇÃO VISUAL ESTILO SUBWAY SURFERS ==============
-// =========================================================================
-
-// 1. CENÁRIO IDÊNTICO À REFERÊNCIA (Muros vermelhos, arbustos, fios e chão)
+// 1. CENÁRIO ESTILO SUBWAY SURFERS (Muros vermelhos, arbustos, fios e chão)
 scene.background = new THREE.Color(0x3ea6ff);
 scene.fog = new THREE.Fog(0x7cc8ff, 45, 145);
-ground.material.color.setHex(0x8c7b6b); // Terra/brita marrom-claro igual à foto
+ground.material.color.setHex(0x8c7b6b);
 
-// Remove prédios antigos e cria muros vermelhos + arbustos verdes + fios aéreos
 for (const p of props) scene.remove(p);
 props.length = 0;
 
 function makeSubwayScenery(z, idx) {
   const g = new THREE.Group();
   for (const s of [-1, 1]) {
-    // Muro vermelho/terracota estilo estação
     const wall = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.4, 9.6), mat(0xd9381e, 0.65));
     wall.position.set(s * 5.2, 2.2, 0);
     wall.castShadow = true; wall.receiveShadow = true;
     g.add(wall);
 
-    // Moldura superior do muro
     const trim = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.35, 9.6), mat(0xff5733, 0.5));
     trim.position.set(s * 5.15, 4.45, 0);
     g.add(trim);
 
-    // Arbustos verdes fofos em cima do muro (igual à foto)
     for (let k = -3; k <= 3; k += 3) {
       const bush = new THREE.Mesh(new THREE.SphereGeometry(1.45 + ((idx + k) % 2) * 0.35, 12, 10), mat(0x6ab023, 0.8));
       bush.position.set(s * 5.4, 5.2, k);
@@ -519,7 +511,6 @@ function makeSubwayScenery(z, idx) {
     }
   }
 
-  // Fios elétricos aéreos cruzando o céu
   if (idx % 2 === 0) {
     for (const wy of [8.2, 9.1]) {
       const wire = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.04, 0.04), mat(0x1e2430, 0.9));
@@ -533,7 +524,6 @@ function makeSubwayScenery(z, idx) {
 }
 for (let i = 0; i < 16; i++) makeSubwayScenery(10 - i * 9.5, i);
 
-// Textura de textura metálica corrugada para os trens ficarem iguais aos da foto
 const trainSideTex = (() => {
   const c = document.createElement('canvas'); c.width = 128; c.height = 128;
   const x = c.getContext('2d');
@@ -549,13 +539,11 @@ const trainSideTex = (() => {
 trainBodyMat.map = trainSideTex;
 trainBodyMat.needsUpdate = true;
 
-// 2. CONSTRUTOR DO PERSONAGEM 3D HUMANO COM JOELHOS E COTOVELOS ARTICULADOS
 function makeJacketTex(c1, c2) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 128;
   const x = c.getContext('2d');
   x.fillStyle = c1; x.fillRect(0, 0, 128, 128);
   x.fillStyle = c2; x.fillRect(0, 0, 128, 26); x.fillRect(0, 102, 128, 26);
-  // Estampa nas costas estilo graffiti/Subway Surfers
   x.fillStyle = '#ffd23f'; x.fillRect(34, 42, 60, 36);
   x.fillStyle = '#1a1a1a'; x.font = 'bold 16px Arial'; x.fillText('RUN', 45, 66);
   return new THREE.CanvasTexture(c);
@@ -587,7 +575,6 @@ buildPlayer = function(ch) {
         mHair  = mat(ch.hair, 0.75),
         mHat   = mat(ch.hc, 0.5);
 
-  // Tronco esculpido contínuo (cintura + peito + ombros) via LatheGeometry
   const torsoPts = [
     new THREE.Vector2(0.01, 0.0),
     new THREE.Vector2(0.25, 0.04),
@@ -603,24 +590,20 @@ buildPlayer = function(ch) {
   torso.castShadow = true;
   body.add(torso);
 
-  // Capuz caído nas costas (estilo Subway Surfers)
   const hood = new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 12), mSleeve);
   hood.position.set(0, 1.56, 0.22);
   hood.scale.set(1.15, 0.85, 0.75);
   body.add(hood);
 
-  // Quadril arredondado da calça
   const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), mPant);
   pelvis.position.set(0, 0.84, 0);
   pelvis.scale.set(1.12, 0.75, 0.84);
   body.add(pelvis);
 
-  // Pescoço
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.18, 12), mSkin);
   neck.position.set(0, 1.72, 0);
   body.add(neck);
 
-  // Cabeça esculpida estilo cartoon humano
   const head = new THREE.Group();
   head.position.set(0, 2.04, 0);
 
@@ -639,7 +622,6 @@ buildPlayer = function(ch) {
   hair.rotation.x = 0.22;
   head.add(hair);
 
-  // Acessórios da cabeça
   if (ch.hat === 'cap') {
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.355, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54), mHat);
     head.add(cap);
@@ -667,7 +649,6 @@ buildPlayer = function(ch) {
   }
   body.add(head);
 
-  // Braços com ombro + cotovelo articulado + mão
   function makeArm(side) {
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.38, 1.56, 0);
@@ -689,7 +670,6 @@ buildPlayer = function(ch) {
     return { shoulder, elbow };
   }
 
-  // Pernas com coxa + joelho dobrável + canela + tênis com sola estampada
   function makeLeg(side) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.16, 0.8, 0);
@@ -704,7 +684,6 @@ buildPlayer = function(ch) {
     shin.position.y = -0.17; shin.castShadow = true;
     knee.add(shin);
 
-    // Tênis estilizado com sola visível ao correr (igual à foto)
     const shoe = new THREE.Group();
     shoe.position.set(0, -0.36, -0.05);
     const upperShoe = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), mShoe);
@@ -735,7 +714,6 @@ buildPlayer = function(ch) {
 
 buildPlayer(CH[sel]);
 
-// 3. ANIMAÇÃO HUMANA FLUIDA (JOELHOS E COTOVELOS DOBRANDO) + COLETA DE MOEDAS
 animatePlayer = function(dt) {
   if (!playerMesh) return;
   playerMesh.position.set(tx * LANE_W, y * 0.015, 0);
@@ -760,13 +738,11 @@ animatePlayer = function(dt) {
       const sL = Math.sin(p), sR = Math.sin(p + Math.PI);
       rig.legL.rotation.x = sL * 0.9;
       rig.legR.rotation.x = sR * 0.9;
-      // Joelho dobra para trás (-X) quando a perna vai para trás, mostrando a sola do tênis!
       rig.kneeL.rotation.x = -Math.max(0.15, -sL * 1.35);
       rig.kneeR.rotation.x = -Math.max(0.15, -sR * 1.35);
 
       rig.armL.rotation.x = -sL * 0.85;
       rig.armR.rotation.x = -sR * 0.85;
-      // Cotovelo dobra para frente (+X) na corrida
       rig.elbowL.rotation.x = 0.75 + Math.max(0, -sL * 0.5);
       rig.elbowR.rotation.x = 0.75 + Math.max(0, -sR * 0.5);
 
@@ -796,7 +772,7 @@ window.TRILHO.onFrame = function() {
     }
   }
 };
-
+}
 </script>
 </body>
 </html>
