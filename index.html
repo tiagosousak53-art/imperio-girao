@@ -751,18 +751,18 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     };
     
-      // =========================================================================
-    // ========= ANIMAÇÃO DE CORRIDA NO ESQUELETO MIXAMO DO BEN 10 =============
+     // =========================================================================
+    // ========= TAMANHO PROPORCIONAL AOS TRENS + BRAÇOS E PERNAS CORRENDO =====
     // =========================================================================
     let mxBones = {};
     setInterval(() => {
       if (!model3D) return;
       model3D.scale.set(1, 1, 1);
       model3D.position.set(0, 0, 0);
-      charHolder.scale.set(0.015, 0.015, 0.015);
+      // Tamanho ajustado para ficar proporcional aos trens e barreiras
+      charHolder.scale.set(0.0095, 0.0095, 0.0095);
     }, 100);
 
-    // Localiza os ossos exatos do esqueleto Mixamo e desativa a T-Pose parada
     setTimeout(() => {
       if (!model3D) return;
       if (mixer) { mixer.stopAllAction(); mixer = null; }
@@ -775,6 +775,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const b = mxBones;
       const get = (k) => b['mixamorig' + k] || b['mixamorig_' + k] || b[k];
       const spine = get('Spine1') || get('Spine');
+      const shL = get('LeftShoulder'), shR = get('RightShoulder');
       const armL = get('LeftArm'), armR = get('RightArm');
       const foreL = get('LeftForeArm'), foreR = get('RightForeArm');
       const legL = get('LeftUpLeg'), legR = get('RightUpLeg');
@@ -782,16 +783,20 @@ window.addEventListener('DOMContentLoaded', () => {
 
       if (!armL && !legL) return;
 
-      // Abaixa os braços da T-Pose para a posição natural ao lado do corpo
-      if (armL) { armL.rotation.set(0, 0, 1.25); }
-      if (armR) { armR.rotation.set(0, 0, -1.25); }
-      if (foreL) { foreL.rotation.set(0, 0, 0); }
-      if (foreR) { foreR.rotation.set(0, 0, 0); }
-      if (legL) { legL.rotation.set(0, 0, 0); }
-      if (legR) { legR.rotation.set(0, 0, 0); }
-      if (kneeL) { kneeL.rotation.set(0, 0, 0); }
-      if (kneeR) { kneeR.rotation.set(0, 0, 0); }
-      if (spine) { spine.rotation.set(0, 0, 0); }
+      // Zera articulações antes de aplicar a pose do quadro
+      if (shL) shL.rotation.set(0, 0, 0);
+      if (shR) shR.rotation.set(0, 0, 0);
+      if (foreL) foreL.rotation.set(0, 0, 0);
+      if (foreR) foreR.rotation.set(0, 0, 0);
+      if (legL) legL.rotation.set(0, 0, 0);
+      if (legR) legR.rotation.set(0, 0, 0);
+      if (kneeL) kneeL.rotation.set(0, 0, 0);
+      if (kneeR) kneeR.rotation.set(0, 0, 0);
+      if (spine) spine.rotation.set(0, 0, 0);
+
+      // Abaixa os braços da T-Pose para o lado do corpo (eixo X no rig Mixamo)
+      if (armL) armL.rotation.set(1.35, 0, 0);
+      if (armR) armR.rotation.set(1.35, 0, 0);
 
       if (mode === 'run') {
         const sL = Math.sin(p), sR = Math.sin(p + Math.PI);
@@ -799,33 +804,34 @@ window.addEventListener('DOMContentLoaded', () => {
         if (legR) legR.rotation.x = sR * 0.9;
         if (kneeL) kneeL.rotation.x = Math.max(0.15, -sL * 1.35);
         if (kneeR) kneeR.rotation.x = Math.max(0.15, -sR * 1.35);
-        if (armL) armL.rotation.y = -sL * 0.85;
-        if (armR) armR.rotation.y = sR * 0.85;
-        if (foreL) foreL.rotation.z = 0.85;
-        if (foreR) foreR.rotation.z = -0.85;
+        // Balança os braços alternados com as pernas e dobra os cotovelos
+        if (armL) { armL.rotation.x = 1.35; armL.rotation.z = -sL * 0.85; }
+        if (armR) { armR.rotation.x = 1.35; armR.rotation.z = sR * 0.85; }
+        if (foreL) foreL.rotation.z = -0.95;
+        if (foreR) foreR.rotation.z = 0.95;
         if (spine) spine.rotation.x = 0.16;
       } else if (mode === 'jump') {
         if (legL) legL.rotation.x = -0.85;
         if (kneeL) kneeL.rotation.x = 1.25;
         if (legR) legR.rotation.x = 0.35;
         if (kneeR) kneeR.rotation.x = 0.65;
-        if (armL) { armL.rotation.z = 0.35; armL.rotation.y = -0.6; }
-        if (armR) { armR.rotation.z = -0.35; armR.rotation.y = 0.6; }
+        if (armL) { armL.rotation.x = 0.45; armL.rotation.z = -0.75; }
+        if (armR) { armR.rotation.x = 0.45; armR.rotation.z = 0.75; }
       } else if (mode === 'slide') {
         if (legL) legL.rotation.x = -1.25;
         if (kneeL) kneeL.rotation.x = 1.55;
         if (legR) legR.rotation.x = -1.15;
         if (kneeR) kneeR.rotation.x = 1.45;
         if (spine) spine.rotation.x = -0.45;
-        if (armL) armL.rotation.z = 0.85;
-        if (armR) armR.rotation.z = -0.85;
+        if (armL) { armL.rotation.x = 0.9; armL.rotation.z = -0.45; }
+        if (armR) { armR.rotation.x = 0.9; armR.rotation.z = 0.45; }
       } else if (mode === 'surf') {
         if (legL) { legL.rotation.x = -0.35; legL.rotation.z = 0.2; }
         if (kneeL) kneeL.rotation.x = 0.55;
         if (legR) { legR.rotation.x = -0.35; legR.rotation.z = -0.2; }
         if (kneeR) kneeR.rotation.x = 0.55;
-        if (armL) armL.rotation.z = 0.65;
-        if (armR) armR.rotation.z = -0.65;
+        if (armL) { armL.rotation.x = 0.75; }
+        if (armR) { armR.rotation.x = 0.75; }
       }
     }
 
