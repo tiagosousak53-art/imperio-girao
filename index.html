@@ -751,107 +751,239 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     };
     
-// =========================================================================
-// FECHAMENTO DO LOOP DO JOGO + ANIMAÇÃO REALISTA DO BEN 10
-// =========================================================================
-  if (typeof charHolder !== 'undefined' && charHolder && !charHolder.userData.scaled) {
-    const box = new THREE.Box3().setFromObject(charHolder);
-    const h = box.max.y - box.min.y;
-    if (h > 0.1) {
-      const targetH = 1.45; // Altura proporcional aos trilhos
-      const f = targetH / h;
-      charHolder.scale.set(f, f, f);
-      charHolder.userData.scaled = true;
-    }
-  }
+    // =========================================================================
+    // PATCH FINAL: ACOCAR REAL, BRAÇOS FECHADOS E PERNAS ARTICULADAS (BEN 10)
+    // =========================================================================
+    let bonesReady = false;
+    let bMap = {};
+    let restPos = {};
+    let restQuat = {};
 
-  // Sobrescreve os ossos com movimentos realistas de corrida, pulo, deslize e skate
-  if (typeof charHolder !== 'undefined' && charHolder) {
-    if (!charHolder.userData.bonesMap) {
-      const b = {};
-      charHolder.traverse((obj) => {
-        if (obj.isBone) {
-          const n = obj.name.toLowerCase();
-          if (n.includes('hips')) b.hips = obj;
-          else if (n.includes('spine2') || n.includes('chest')) b.chest = obj;
-          else if (n.includes('head') && !n.includes('top')) b.head = obj;
-          else if (n.includes('leftarm') && !n.includes('fore')) b.lArm = obj;
-          else if (n.includes('leftforearm')) b.lForeArm = obj;
-          else if (n.includes('rightarm') && !n.includes('fore')) b.rArm = obj;
-          else if (n.includes('rightforearm')) b.rForeArm = obj;
-          else if (n.includes('leftupleg')) b.lUpLeg = obj;
-          else if (n.includes('leftleg') && !n.includes('up')) b.lLeg = obj;
-          else if (n.includes('leftfoot')) b.lFoot = obj;
-          else if (n.includes('rightupleg')) b.rUpLeg = obj;
-          else if (n.includes('rightleg') && !n.includes('up')) b.rLeg = obj;
-          else if (n.includes('rightfoot')) b.rFoot = obj;
+    function initRealisticRig() {
+      if (!model3D || bonesReady) return;
+      bonesReady = true;
+
+      if (mixer) {
+        mixer.stopAllAction();
+        mixer = null;
+      }
+
+      bMap = {};
+      restPos = {};
+      restQuat = {};
+
+      model3D.traverse(o => {
+        if (!o.isBone) return;
+        const n = o.name.toLowerCase();
+
+        // Captura ampla para qualquer padrão (Mixamo, Blender, Sketchfab)
+        if (!bMap.hips && /hips|pelvis|root/.test(n)) bMap.hips = o;
+        else if (!bMap.spine && /spine1|spine2|chest|torso/.test(n)) bMap.spine = o;
+        else if (!bMap.head && /head/.test(n) && !/top|end/.test(n)) bMap.head = o;
+
+        // Lado Esquerdo
+        if (/left|l_|_l|\.l/.test(n)) {
+          if (!bMap.armL && /arm|shoulder/.test(n) && !/fore|lower|hand|clav/.test(n)) bMap.armL = o;
+          else if (!bMap.foreL && /forearm|lowerarm|elbow/.test(n)) bMap.foreL = o;
+          else if (!bMap.thighL && /upleg|thigh/.test(n)) bMap.thighL = o;
+          else if (!bMap.shinL && /leg|shin|calf/.test(n) && !/up|thigh|foot/.test(n)) bMap.shinL = o;
+          else if (!bMap.footL && /foot/.test(n) && !/toe/.test(n)) bMap.footL = o;
+        }
+
+        // Lado Direito
+        if (/right|r_|_r|\.r/.test(n)) {
+          if (!bMap.armR && /arm|shoulder/.test(n) && !/fore|lower|hand|clav/.test(n)) bMap.armR = o;
+          else if (!bMap.foreR && /forearm|lowerarm|elbow/.test(n)) bMap.foreR = o;
+          else if (!bMap.thighR && /upleg|thigh/.test(n)) bMap.thighR = o;
+          else if (!bMap.shinR && /leg|shin|calf/.test(n) && !/up|thigh|foot/.test(n)) bMap.shinR = o;
+          else if (!bMap.footR && /foot/.test(n) && !/toe/.test(n)) bMap.footR = o;
         }
       });
-      if (b.lArm) {
-        charHolder.userData.bonesMap = b;
-        if (typeof mixer !== 'undefined' && mixer) mixer.stopAllAction();
-      }
-    }
 
-    const bones = charHolder.userData.bonesMap;
-    if (bones && bones.lArm) {
-      const t = performance.now() * 0.001;
-      const isRun = (typeof run !== 'undefined' && run);
-      const isJump = (typeof jump !== 'undefined' && jump) || (typeof vy !== 'undefined' && vy !== 0);
-      const isSlide = (typeof slide !== 'undefined' && slide) || (typeof sliding !== 'undefined' && sliding);
-
-      if (!isRun) {
-        // PARADO: Braços abaixados e respiração leve
-        const br = Math.sin(t * 2.5) * 0.04;
-        bones.lArm.rotation.set(0.1, 0, 1.28 + br);
-        bones.rArm.rotation.set(0.1, 0, -1.28 - br);
-        if (bones.lForeArm) bones.lForeArm.rotation.set(0, 0, 0.15);
-        if (bones.rForeArm) bones.rForeArm.rotation.set(0, 0, -0.15);
-        if (bones.lUpLeg) bones.lUpLeg.rotation.set(0, 0, 0);
-        if (bones.rUpLeg) bones.rUpLeg.rotation.set(0, 0, 0);
-        if (bones.lLeg) bones.lLeg.rotation.set(0, 0, 0);
-        if (bones.rLeg) bones.rLeg.rotation.set(0, 0, 0);
-      } else if (isJump) {
-        // PULANDO: Braços para cima e joelhos dobrados
-        bones.lArm.rotation.set(-0.6, 0, 0.7);
-        bones.rArm.rotation.set(-0.6, 0, -0.7);
-        if (bones.lUpLeg) bones.lUpLeg.rotation.set(-0.85, 0, 0);
-        if (bones.lLeg) bones.lLeg.rotation.set(1.25, 0, 0);
-        if (bones.rUpLeg) bones.rUpLeg.rotation.set(0.4, 0, 0);
-        if (bones.rLeg) bones.rLeg.rotation.set(0.5, 0, 0);
-      } else if (isSlide) {
-        // DESLIZANDO: Corpo para trás e pernas esticadas
-        if (bones.chest) bones.chest.rotation.set(-0.55, 0, 0);
-        bones.lArm.rotation.set(0.5, 0, 0.9);
-        bones.rArm.rotation.set(0.5, 0, -0.9);
-        if (bones.lUpLeg) bones.lUpLeg.rotation.set(-1.1, 0, 0);
-        if (bones.lLeg) bones.lLeg.rotation.set(0.3, 0, 0);
-      } else {
-        // CORRENDO: Movimento completo de braços, cotovelos, coxas e joelhos
-        const s = Math.sin(t * 14);
-        const c = Math.cos(t * 14);
-
-        if (bones.hips) bones.hips.rotation.y = s * 0.14;
-        if (bones.chest) {
-          bones.chest.rotation.x = 0.2;
-          bones.chest.rotation.y = -s * 0.16;
+      // Salva a posição e rotação original de cada osso para somar em cima sem quebrar o esqueleto
+      for (const k in bMap) {
+        if (bMap[k]) {
+          restPos[k] = bMap[k].position.clone();
+          restQuat[k] = bMap[k].quaternion.clone();
         }
-        bones.lArm.rotation.set(-s * 0.85, 0, 1.18);
-        bones.rArm.rotation.set(s * 0.85, 0, -1.18);
-        if (bones.lForeArm) bones.lForeArm.rotation.set(0, 0.85 + Math.max(0, -s) * 0.4, 0.25);
-        if (bones.rForeArm) bones.rForeArm.rotation.set(0, -0.85 - Math.max(0, s) * 0.4, -0.25);
-
-        if (bones.lUpLeg) bones.lUpLeg.rotation.set(s * 0.95, 0, 0);
-        if (bones.rUpLeg) bones.rUpLeg.rotation.set(-s * 0.95, 0, 0);
-        if (bones.lLeg) bones.lLeg.rotation.set(Math.max(0, -c * 1.15 + 0.35), 0, 0);
-        if (bones.rLeg) bones.rLeg.rotation.set(Math.max(0, c * 1.15 + 0.35), 0, 0);
       }
     }
-  }
 
-  renderer.render(scene, camera);
-}
-animate();
+    // Função auxiliar para girar qualquer osso no espaço local dele de forma limpa
+    function rotateBone(key, rx, ry, rz) {
+      const bone = bMap[key];
+      if (!bone || !restQuat[key]) return;
+      bone.quaternion.copy(restQuat[key]);
+      if (rx) bone.rotateX(rx);
+      if (ry) bone.rotateY(ry);
+      if (rz) bone.rotateZ(rz);
+    }
+
+    animatePlayer = function(dt) {
+      if (model3D && !bonesReady) initRealisticRig();
+
+      const py = y * 0.015;
+      playerMesh.position.set(tx * LANE_W, py, 0);
+      const targetTilt = ((lane - 1) - tx) * -0.26;
+      playerMesh.rotation.z += (targetTilt - playerMesh.rotation.z) * Math.min(1, dt * 14);
+
+      const onBoard = boardTimer > 0;
+      if (onBoard) {
+        boardTimer -= dt;
+        hoverBoard.visible = true;
+        hoverBoard.rotation.z = Math.sin(tm * 8) * 0.1;
+        if (boardTimer <= 0) { boardTimer = 0; hoverBoard.visible = false; }
+      }
+
+      // Mantém o tamanho menor e proporcional aos trilhos
+      const baseScale = 0.65;
+      charHolder.scale.set(baseScale, baseScale, baseScale);
+
+      // Restaura altura original do quadril antes de aplicar a pose
+      if (bMap.hips && restPos.hips) {
+        bMap.hips.position.copy(restPos.hips);
+      }
+
+      if (slide > 0) {
+        // === AGACHANDO / ACOCANDO DE VERDADE ===
+        charHolder.rotation.y = onBoard ? 0.65 : 0;
+        charHolder.rotation.x = 0.12;
+        charHolder.position.y = onBoard ? 0.12 : 0;
+
+        // Abaixa o quadril para acocar sem afundar no chão e sem quebrar a coluna
+        if (bMap.hips && restPos.hips) {
+          bMap.hips.position.y = restPos.hips.y * 0.48;
+        }
+        rotateBone('hips', 0.15, 0, 0);
+        rotateBone('spine', 0.25, 0, 0);
+        rotateBone('head', -0.35, 0, 0); // Olha para frente mesmo acocado
+
+        // Braços fechados perto do corpo para equilíbrio
+        rotateBone('armL', -0.4, 0, 1.15);
+        rotateBone('armR', -0.4, 0, -1.15);
+        rotateBone('foreL', -0.9, 0, 0);
+        rotateBone('foreR', -0.9, 0, 0);
+
+        // Pernas bem dobradas (posição de acocar real)
+        rotateBone('thighL', -1.55, 0.12, 0);
+        rotateBone('shinL', 2.25, 0, 0);
+        rotateBone('footL', -0.65, 0, 0);
+
+        rotateBone('thighR', -1.45, -0.12, 0);
+        rotateBone('shinR', 2.15, 0, 0);
+        rotateBone('footR', -0.65, 0, 0);
+
+      } else if (y > 0) {
+        // === PULANDO ===
+        charHolder.rotation.y = onBoard ? 0.85 : 0;
+        charHolder.rotation.x = -0.12;
+        charHolder.position.y = onBoard ? 0.16 : 0;
+
+        rotateBone('hips', 0, 0, 0);
+        rotateBone('spine', 0.15, 0, 0);
+        rotateBone('head', -0.1, 0, 0);
+
+        // Braços fechados e erguidos no salto
+        rotateBone('armL', -0.7, 0, 0.95);
+        rotateBone('armR', -0.7, 0, -0.95);
+        rotateBone('foreL', -0.8, 0, 0);
+        rotateBone('foreR', -0.8, 0, 0);
+
+        // Uma perna recolhida e outra atrás
+        rotateBone('thighL', -1.15, 0, 0);
+        rotateBone('shinL', 1.75, 0, 0);
+        rotateBone('footL', -0.3, 0, 0);
+
+        rotateBone('thighR', 0.35, 0, 0);
+        rotateBone('shinR', 0.85, 0, 0);
+        rotateBone('footR', 0.2, 0, 0);
+
+      } else if (onBoard) {
+        // === SKATE ===
+        const sway = Math.sin(tm * 8) * 0.08;
+        charHolder.rotation.y = 0.85;
+        charHolder.rotation.x = 0;
+        charHolder.position.y = 0.16 + Math.sin(tm * 8) * 0.03;
+
+        if (bMap.hips && restPos.hips) bMap.hips.position.y = restPos.hips.y * 0.88;
+        rotateBone('hips', 0, 0, 0);
+        rotateBone('spine', 0.12, -0.45, sway);
+        rotateBone('head', 0, 0.4, 0);
+
+        rotateBone('armL', 0.1, 0, 0.95 + sway);
+        rotateBone('armR', -0.1, 0, -0.95 + sway);
+        rotateBone('foreL', -0.45, 0, 0);
+        rotateBone('foreR', -0.45, 0, 0);
+
+        rotateBone('thighL', -0.45, 0, 0.15);
+        rotateBone('shinL', 0.75, 0, 0);
+        rotateBone('footL', -0.25, 0, 0);
+
+        rotateBone('thighR', -0.35, 0, -0.15);
+        rotateBone('shinR', 0.65, 0, 0);
+        rotateBone('footR', -0.25, 0, 0);
+
+      } else if (run) {
+        // === CORRENDO (Pernas articuladas e braços fechados balançando) ===
+        const p = tm * 15;
+        const sL = Math.sin(p);
+        const sR = Math.sin(p + Math.PI);
+        const cL = Math.cos(p);
+        const cR = Math.cos(p + Math.PI);
+
+        charHolder.rotation.y = sL * 0.06;
+        charHolder.rotation.x = 0.14;
+        charHolder.position.y = Math.abs(cL) * 0.09;
+
+        rotateBone('hips', 0.05, sL * 0.14, cL * 0.04);
+        rotateBone('spine', 0.18, -sL * 0.18, 0);
+        rotateBone('head', -0.18, sL * 0.05, 0);
+
+        // Braços bem fechados junto ao corpo (1.35 rad) + balanço frente/trás
+        rotateBone('armL', -sL * 0.85, 0, 1.35);
+        rotateBone('armR', -sR * 0.85, 0, -1.35);
+
+        // Cotovelos dobrados estilo corredor (90 graus)
+        rotateBone('foreL', -1.15 - Math.max(0, -sL) * 0.35, 0, 0);
+        rotateBone('foreR', -1.15 - Math.max(0, -sR) * 0.35, 0, 0);
+
+        // Coxas com passada ampla
+        rotateBone('thighL', sL * 0.95, 0, 0);
+        rotateBone('thighR', sR * 0.95, 0, 0);
+
+        // Joelhos dobrando forte para trás na passada (acabando com a perna dura)
+        rotateBone('shinL', Math.max(0.15, -cL * 1.45 + 0.45), 0, 0);
+        rotateBone('shinR', Math.max(0.15, -cR * 1.45 + 0.45), 0, 0);
+
+        // Pés articulando na pisada
+        rotateBone('footL', sL * 0.35, 0, 0);
+        rotateBone('footR', sR * 0.35, 0, 0);
+
+      } else {
+        // === PARADO NA TELA INICIAL (Braços bem fechados ao lado do corpo) ===
+        const br = Math.sin(tm * 2.5) * 0.03;
+        charHolder.rotation.y = 0;
+        charHolder.rotation.x = 0;
+        charHolder.position.y = Math.abs(Math.sin(tm * 2.2)) * 0.02;
+
+        rotateBone('hips', 0, 0, 0);
+        rotateBone('spine', 0.04 + br, 0, 0);
+        rotateBone('head', 0, 0, 0);
+
+        // Braços totalmente abaixados ao lado da cintura
+        rotateBone('armL', 0.08, 0, 1.38 + br);
+        rotateBone('armR', 0.08, 0, -1.38 - br);
+        rotateBone('foreL', -0.25, 0, 0);
+        rotateBone('foreR', -0.25, 0, 0);
+
+        rotateBone('thighL', 0, 0, 0);
+        rotateBone('shinL', 0.05, 0, 0);
+        rotateBone('thighR', 0, 0, 0);
+        rotateBone('shinR', 0.05, 0, 0);
+      }
+    };
+  }
+});
 </script>
 </body>
 </html>
