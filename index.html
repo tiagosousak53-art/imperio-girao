@@ -751,32 +751,18 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     };
     
-    // =========================================================================
-    // ========= CORREÇÃO DE ESCALA GIGANTE PARA MODELOS ANIMADOS (.GLTF) ======
+      // =========================================================================
+    // ========= ENCOLHIMENTO DIRETO NO GRUPO DO PERSONAGEM ====================
     // =========================================================================
     setInterval(() => {
       if (!model3D) return;
-      if (mixer) mixer.update(0.001);
-      model3D.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(model3D);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const h = size.y || Math.max(size.x, size.z);
-      if (h > 3.2 || h < 0.8) {
-        const fix = 2.15 / h;
-        model3D.scale.multiplyScalar(fix);
-        model3D.updateMatrixWorld(true);
-        const box2 = new THREE.Box3().setFromObject(model3D);
-        const c2 = new THREE.Vector3();
-        box2.getCenter(c2);
-        model3D.position.x -= c2.x;
-        model3D.position.y -= box2.min.y;
-        model3D.position.z -= c2.z;
-      }
-    }, 300);
-  }    
+      model3D.scale.set(1, 1, 1);
+      model3D.position.set(0, 0, 0);
+      // Encolhe o grupo inteiro para 0.015 (ajuste esse número se ficar maior/menor)
+      charHolder.scale.set(0.015, 0.015, 0.015);
+    }, 100);
+  }
 });
 </script>
 </body>
 </html>
-
