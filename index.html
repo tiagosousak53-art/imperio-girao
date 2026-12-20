@@ -752,15 +752,36 @@ window.addEventListener('DOMContentLoaded', () => {
     };
     
       // =========================================================================
-    // ========= ENCOLHIMENTO DIRETO NO GRUPO DO PERSONAGEM ====================
+    // ========= ESCALA + SELETOR DE ANIMAÇÕES DO SEU PERSONAGEM ===============
     // =========================================================================
     setInterval(() => {
       if (!model3D) return;
       model3D.scale.set(1, 1, 1);
       model3D.position.set(0, 0, 0);
-      // Encolhe o grupo inteiro para 0.015 (ajuste esse número se ficar maior/menor)
       charHolder.scale.set(0.015, 0.015, 0.015);
     }, 100);
+
+    // Mostra na tela todas as animações que existem dentro do seu scene.gltf
+    setTimeout(() => {
+      if (!clips || clips.length === 0) {
+        alert('Aviso: Este arquivo scene.gltf não possui animações internas.');
+        return;
+      }
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;bottom:14px;left:10px;right:10px;z-index:20;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:auto';
+      clips.forEach((c, i) => {
+        const b = document.createElement('button');
+        b.textContent = (i + 1) + ': ' + (c.name || 'Anim ' + i);
+        b.style.cssText = 'font-size:13px;padding:6px 12px;border-radius:10px;background:#ffd23f;color:#000;box-shadow:0 2px 0 #996600';
+        b.onclick = () => {
+          if (activeAction) activeAction.stop();
+          activeAction = mixer.clipAction(c);
+          activeAction.reset().play();
+        };
+        box.appendChild(b);
+      });
+      document.body.appendChild(box);
+    }, 2000);
   }
 });
 </script>
