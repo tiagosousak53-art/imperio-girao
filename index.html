@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Trilho Runner 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;touch-action:none;background:#1a2b50;font-family:Arial,sans-serif}
+#game{position:fixed;inset:0;width:100vw;height:100vh}
+#hud{position:fixed;top:0;left:0;right:0;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:5;color:#fff;font-weight:900;text-shadow:0 3px 0 #000}
+.hud-box{background:rgba(12,22,52,.72);border:2px solid rgba(255,255,255,.35);border-radius:14px;padding:8px 14px;font-size:17px;line-height:1.35}
+#sb-badge{display:inline-block;background:#ffd23f;color:#1a1a1a;padding:2px 8px;border-radius:8px;margin-right:6px;font-weight:900}
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at center,rgba(20,38,85,.82),rgba(8,14,35,.94));color:#fff;text-align:center;gap:14px;padding:20px;z-index:10}
+#menu{background:transparent!important;justify-content:flex-end!important;padding-bottom:11vh!important;pointer-events:none}
+#menu h1,#menu #rec{display:none!important}
+#statusTxt{background:rgba(0,0,0,.65);padding:8px 16px;border-radius:12px;font-size:15px}
+#menu button{pointer-events:auto}
+#play{font-size:26px!important;padding:16px 48px!important;border:3px solid #fff!important;background:linear-gradient(#4cd964,#28a745)!important;box-shadow:0 6px 0 #19692c,0 10px 25px rgba(0,0,0,.5)!important;animation:pulseBtn 1.3s infinite}
+@keyframes pulseBtn{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.ov h1{font-size:38px;color:#ffd23f;text-shadow:0 5px 0 #b86b00}
+.ov p{font-size:17px;line-height:1.4;color:#e6eeff}
+button{font-size:23px;font-weight:900;padding:14px 40px;border:0;border-radius:40px;background:linear-gradient(#ff7340,#e63e19);color:#fff;box-shadow:0 6px 0 #99220a}
+button:active{transform:translateY(4px);box-shadow:0 2px 0 #99220a}
+.alt{background:linear-gradient(#3d85ff,#1d56d8);box-shadow:0 6px 0 #10338a;font-size:19px;padding:12px 32px}
+.alt:active{box-shadow:0 2px 0 #10338a}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(92vw,390px)}
+.card{background:rgba(25,36,82,.92);border:3px solid #4458b0;border-radius:18px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:17px;font-weight:bold}
+.card.on{border-color:#ffd23f;background:rgba(45,58,120,.95)}
+.swatch{width:52px;height:52px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:25px}
+.card button{font-size:15px;padding:7px 18px;box-shadow:0 3px 0 #99220a}
+.card.no button{background:#555;box-shadow:0 3px 0 #333}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div class="hud-box"><div id="hDist"><span id="sb-badge">x1</span>000000</div><div id="hCoin">🪙 0 (total 0)</div></div>
+  <div class="hud-box" id="hBest">🏆 0m</div>
+</div>
+<div id="menu" class="ov">
+  <h1>TRILHO RUNNER 3D</h1>
+  <p id="statusTxt">Carregando motor 3D...</p>
+  <p id="rec"></p>
+  <button id="play" class="hide">JOGAR</button>
+  <button id="chb" class="alt hide">Personagens</button>
+</div>
+<div id="chs" class="ov hide">
+  <h1 style="font-size:30px">PERSONAGENS</h1>
+  <p id="cc"></p>
+  <div class="grid" id="list"></div>
+  <button id="back" class="alt">Voltar</button>
+</div>
+<div id="over" class="ov hide">
+  <h1 style="color:#ff5a36;text-shadow:0 5px 0 #7a1f0d">GAME OVER</h1>
+  <p id="fin"></p>
+  <button id="again">Jogar Novamente</button>
+  <button id="mn" class="alt">Menu</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+(function boot() {
+  const base = ['htt','ps://','cdn.js','delivr.net/','npm/three','@0.146.0/'].join('');
+  const s1 = document.createElement('script');
+  s1.src = base + 'build/three.min.js';
+  s1.onload = () => {
+    const s2 = document.createElement('script');
+    s2.src = base + 'examples/js/loaders/GLTFLoader.js';
+    s2.onload = () => initGame(true);
+    s2.onerror = () => initGame(false);
+    document.head.appendChild(s2);
+  };
+  s1.onerror = () => {
+    $('statusTxt').textContent = 'Sem internet para carregar o motor 3D.';
+  };
+  document.head.appendChild(s1);
+})();
+
+function initGame(hasGLTF) {
+  const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+  const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+  let hi = ls('tr_hi', 0), bank = ls('tr_coins', 0), owned = ls('tr_owned', [0]), sel = ls('tr_sel', 0);
+
+  let AC = null;
+  function snd(f, d, t, v, s) {
+    try {
+      if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+      const o = AC.createOscillator(), a = AC.createGain();
+      o.type = t || 'square';
+      o.frequency.setValueAtTime(f, AC.currentTime);
+      if (s) o.frequency.exponentialRampToValueAtTime(s, AC.currentTime + d);
+      a.gain.setValueAtTime(v || .07, AC.currentTime);
+      a.gain.exponentialRampToValueAtTime(.001, AC.currentTime + d);
+      o.connect(a); a.connect(AC.destination); o.start(); o.stop(AC.currentTime + d);
+    } catch (e) {}
+  }
+
+  // Paleta de roupas urbanas estilo Subway Surfers (Rafa = estilo Jake: camisa branca, colete jeans azul, calça jeans, boné vermelho)
+  const CH = [
+    { n: 'Rafa', p: 0, icon: '🧢', shirt: '#f4f6f9', vest: '#3b6ea5', pant: '#2a4d7a', shoe: '#d6342c', cap: '#e63926', skin: '#f1c27d', hair: '#3b2414' },
+    { n: 'Luna', p: 60, icon: '🎀', shirt: '#fff0f6', vest: '#9b4dca', pant: '#25294a', shoe: '#ff5ca8', cap: '#ff5ca8', skin: '#e0ac69', hair: '#2e1647' },
+    { n: 'Zeca', p: 150, icon: '🧶', shirt: '#f7f7f7', vest: '#1fb36b', pant: '#343742', shoe: '#ff9f1c', cap: '#ff9f1c', skin: '#8d5524', hair: '#151515' },
+    { n: 'Kuro', p: 300, icon: '🥷', shirt: '#2b2b36', vest: '#181820', pant: '#1e1e26', shoe: '#e31b23', cap: '#e31b23', skin: '#f1c27d', hair: '#121218' }
+  ];
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x3ea6ff);
+  scene.fog = new THREE.Fog(0x7cc8ff, 48, 145);
+
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 160);
+  camera.position.set(0, 4.1, 6.2);
+  camera.lookAt(0, 1.4, -14);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  $('game').appendChild(renderer.domElement);
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x3c4b75, 1.1));
+  const sun = new THREE.DirectionalLight(0xfff5dc, 1.35);
+  sun.position.set(14, 26, 16);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 90;
+  const dCam = 24;
+  sun.shadow.camera.left = -dCam; sun.shadow.camera.right = dCam;
+  sun.shadow.camera.top = dCam; sun.shadow.camera.bottom = -dCam;
+  scene.add(sun);
+
+  const mat = (c, r = .65, m = .05) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+  const LANE_W = 2.4;
+  const worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  const gravelTex = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    const x = c.getContext('2d');
+    x.fillStyle = '#8b7968'; x.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 450; i++) {
+      x.fillStyle = i % 2 === 0 ? '#736252' : '#a18f7e';
+      x.fillRect((i * 37) % 128, (i * 53) % 128, 3, 3);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(12, 60);
+    return t;
+  })();
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 220), new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 0.9 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.z = -80; ground.receiveShadow = true;
+  worldGroup.add(ground);
+
+  const railMat = mat(0xd8e0ea, .25, .85);
+  for (const l of [-1, 0, 1]) {
+    for (const r of [-0.55, 0.55]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 220), railMat);
+      rail.position.set(l * LANE_W + r, 0.12, -80); rail.receiveShadow = true; worldGroup.add(rail);
+    }
+  }
+
+  const sleepers = [];
+  const sleeperGeo = new THREE.BoxGeometry(1.75, 0.09, 0.42);
+  const sleeperMat = mat(0x6e472b, .88);
+  for (let z = 12; z > -140; z -= 1.6) {
+    const row = new THREE.Group();
+    for (const l of [-1, 0, 1]) {
+      const m = new THREE.Mesh(sleeperGeo, sleeperMat);
+      m.position.set(l * LANE_W, 0.045, 0); m.receiveShadow = true; row.add(m);
+    }
+    row.position.z = z; scene.add(row); sleepers.push(row);
+  }
+
+  const props = [];
+  function makeSubwayScenery(z, idx) {
+    const g = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.4, 9.6), mat(0xd9381e, 0.65));
+      wall.position.set(s * 5.2, 2.2, 0); wall.castShadow = true; wall.receiveShadow = true;
+      g.add(wall);
+
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.1, 4.6), mat(0x69180c, 0.8));
+      arch.position.set(s * 4.15, 1.55, 0);
+      g.add(arch);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.35, 9.6), mat(0xff5733, 0.5));
+      trim.position.set(s * 5.15, 4.45, 0);
+      g.add(trim);
+
+      for (let k = -3; k <= 3; k += 2.8) {
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(1.45 + ((idx + k) % 2) * 0.35, 12, 10), mat(0x6ab023, 0.8));
+        bush.position.set(s * 5.4, 5.2, k); bush.scale.set(1.1, 0.85, 1.2);
+        g.add(bush);
+      }
+    }
+    if (idx % 2 === 0) {
+      for (const s of [-1, 1]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 9.5, 8), mat(0x2c3444, 0.6));
+        pole.position.set(s * 4.1, 4.75, 0);
+        g.add(pole);
+      }
+      for (const wy of [8.2, 9.1]) {
+        const wire = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.04, 0.04), mat(0x1e2430, 0.9));
+        wire.position.set(0, wy, 0);
+        g.add(wire);
+      }
+    }
+    g.position.z = z; scene.add(g); props.push(g);
+  }
+  for (let i = 0; i < 16; i++) makeSubwayScenery(10 - i * 9.5, i);
+
+  // =========================================================================
+  // SKATE 3D REALISTA (SHAPE CURVADO COM LIXA, ARTE, TRUCKS E 4 RODINHAS)
+  // =========================================================================
+  const playerMesh = new THREE.Group();
+  scene.add(playerMesh);
+
+  function buildRealSkateboard() {
+    const skate = new THREE.Group();
+
+    // Textura da lixa preta com faixa colorida estilo Subway Surfers
+    const gripCanvas = document.createElement('canvas');
+    gripCanvas.width = 128; gripCanvas.height = 256;
+    const gx = gripCanvas.getContext('2d');
+    gx.fillStyle = '#1b1d24'; gx.fillRect(0, 0, 128, 256);
+    // Faixa central estilizada e parafuso dos trucks
+    gx.fillStyle = '#ff2e63'; gx.fillRect(18, 48, 92, 160);
+    gx.fillStyle = '#ffd23f'; gx.fillRect(32, 62, 64, 132);
+    gx.fillStyle = '#1b1d24'; gx.fillRect(46, 85, 36, 86);
+    gx.fillStyle = '#d0d7e2';
+    for (const bx of [52, 76]) {
+      for (const by of [54, 68, 188, 202]) gx.fillRect(bx - 2, by - 2, 4, 4);
+    }
+    const gripTex = new THREE.CanvasTexture(gripCanvas);
+
+    // Shape arredondado com pontas ovaladas (nose e tail)
+    const w = 0.25, l = 0.56;
+    const shape = new THREE.Shape();
+    shape.moveTo(-w, -l);
+    shape.lineTo(-w, l);
+    shape.absarc(0, l, w, Math.PI, 0, true);
+    shape.lineTo(w, -l);
+    shape.absarc(0, -l, w, 0, Math.PI, true);
+
+    const deckGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.032,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2
+    });
+    deckGeo.rotateX(Math.PI / 2);
+
+    // Dobrar o nose e o tail suavemente para cima como um skate de verdade!
+    const pos = deckGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i);
+      const y = pos.getY(i);
+      if (Math.abs(z) > 0.48) {
+        const bend = Math.pow((Math.abs(z) - 0.48) / 0.34, 1.7) * 0.11;
+        pos.setY(i, y + bend);
+      }
+    }
+    deckGeo.computeVertexNormals();
+
+    const deck = new THREE.Mesh(deckGeo, new THREE.MeshStandardMaterial({ map: gripTex, roughness: 0.55, metalness: 0.1 }));
+    deck.position.y = 0.13;
+    deck.castShadow = true;
+    skate.add(deck);
+
+    // Borda de madeira aparente nas laterais
+    const woodRim = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.025, 1.05), mat(0xd9a066, 0.6));
+    woodRim.position.y = 0.112;
+    skate.add(woodRim);
+
+    // Trucks metálicos + 4 rodinhas de uretano com calotas
+    const truckMat = mat(0xc4ccd6, 0.25, 0.85);
+    const wheelMat = mat(0x00e5ff, 0.35, 0.1);
+    const hubMat = mat(0xffffff, 0.4);
+
+    for (const tz of [-0.42, 0.42]) {
+      // Base e eixo do truck
+      const basePlate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.18), truckMat);
+      basePlate.position.set(0, 0.095, tz);
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.56, 10), truckMat);
+      axle.rotation.z = Math.PI / 2;
+      axle.position.set(0, 0.068, tz);
+      skate.add(basePlate, axle);
+
+      // Rodinhas esquerda e direita
+      for (const wx of [-0.26, 0.26]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.075, 16), wheelMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(wx, 0.068, tz);
+        wheel.castShadow = true;
+
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.08, 12), hubMat);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.set(wx, 0.068, tz);
+
+        skate.add(wheel, hub);
+      }
+    }
+
+    skate.visible = false;
+    return skate;
+  }
+
+  const hoverBoard = buildRealSkateboard();
+  playerMesh.add(hoverBoard);
+
+  // =========================================================================
+  // PERSONAGEM JOVEM ESTILIZADO (ROUPA URBANA, COLETE, MOCHILA E BONÉ PRA TRÁS)
+  // =========================================================================
+  let model3D = null, mixer = null, actions = {}, activeAction = null, ready = false;
+  let outfitMats = {};
+
+  function playAnim(name, duration = 0.15) {
+    const next = actions[name];
+    if (!next || next === activeAction) return;
+    if (activeAction) activeAction.fadeOut(duration);
+    next.reset().fadeIn(duration).play();
+    activeAction = next;
+  }
+
+  // Cria textura de jaqueta/colete jeans urbano com camiseta por baixo
+  function createOutfitTexture(ch) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const x = c.getContext('2d');
+    // Base do colete jeans
+    x.fillStyle = ch.vest; x.fillRect(0, 0, 256, 256);
+    // Costuras e bolsos do colete
+    x.strokeStyle = 'rgba(255,255,255,0.28)'; x.lineWidth = 3;
+    x.strokeRect(20, 20, 216, 216);
+    // Camiseta branca nas mangas/gola
+    x.fillStyle = ch.shirt;
+    x.fillRect(0, 0, 256, 36);
+    // Detalhe de estampa urbana nas costas (estilo Subway Surfers)
+    x.fillStyle = '#ffd23f'; x.fillRect(72, 74, 112, 54);
+    x.fillStyle = '#1a1a1a'; x.font = 'bold 26px Arial'; x.fillText('SURF', 92, 110);
+    const t = new THREE.CanvasTexture(c);
+    return t;
+  }
+
+  function applyCharacterColors(ch) {
+    if (!model3D) return;
+    const outfitTex = createOutfitTexture(ch);
+    model3D.traverse(obj => {
+      if (obj.isMesh && obj.material) {
+        // Esconde o capacete militar e a mochila militar original do modelo
+        if (obj.name.toLowerCase().includes('helmet') || obj.name.toLowerCase().includes('visor')) {
+          obj.visible = false;
+          return;
+        }
+        obj.material = new THREE.MeshStandardMaterial({
+          map: outfitTex,
+          roughness: 0.65,
+          metalness: 0.02
+        });
+      }
+    });
+    if (outfitMats.skin) outfitMats.skin.color.set(ch.skin);
+    if (outfitMats.cap) outfitMats.cap.color.set(ch.cap);
+    if (outfitMats.hair) outfitMats.hair.color.set(ch.hair);
+    if (outfitMats.shoe) outfitMats.shoe.color.set(ch.shoe);
+  }
+
+  function finishLoad() {
+    if (ready) return;
+    ready = true;
+    $('statusTxt').classList.add('hide');
+    $('play').classList.remove('hide');
+    $('chb').classList.remove('hide');
+  }
+
+  setTimeout(finishLoad, 4500);
+
+  if (hasGLTF && THREE.GLTFLoader) {
+    $('statusTxt').textContent = 'Carregando personagem 3D...';
+    const loader = new THREE.GLTFLoader();
+    // Modelo humano com proporções leves (Michelle / Xbot estilizado)
+    const modelUrl = ['htt','ps://','threejs.org/','examples/models/gltf/','Michelle.glb'].join('');
+    loader.load(
+      modelUrl,
+      (gltf) => {
+        model3D = gltf.scene;
+        model3D.scale.set(0.95, 0.95, 0.95);
+        model3D.traverse(o => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+
+        // Adiciona boné estilizado virado para trás (estilo Jake da foto de referência)
+        outfitMats.cap = mat(CH[sel].cap, 0.45);
+        outfitMats.skin = mat(CH[sel].skin, 0.55);
+        outfitMats.hair = mat(CH[sel].hair, 0.75);
+        outfitMats.shoe = mat(CH[sel].shoe, 0.4);
+
+        const capGroup = new THREE.Group();
+        capGroup.position.set(0, 1.56, 0.01);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), outfitMats.cap);
+        const backVisor = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.02, 14, 1, false, -Math.PI * 0.4, Math.PI * 0.8), outfitMats.cap);
+        backVisor.position.set(0, 0.01, 0.11); // Aba para trás!
+        capGroup.add(dome, backVisor);
+        model3D.add(capGroup);
+
+        playerMesh.add(model3D);
+
+        mixer = new THREE.AnimationMixer(model3D);
+        gltf.animations.forEach(clip => {
+          actions[clip.name] = mixer.clipAction(clip);
+        });
+
+        // Pega a animação principal de corrida/ação do modelo
+        const firstAnim = gltf.animations[0] ? gltf.animations[0].name : null;
+        if (firstAnim) playAnim(firstAnim, 0.1);
+        finishLoad();
+      },
+      undefined,
+      () => finishLoad()
+    );
+  } else {
+    finishLoad();
+  }
+
+  // =========================================================================
+  // TRENS AZUIS TEXTURIZADOS IGUAL À FOTO DE REFERÊNCIA
+  // =========================================================================
+  const trainSideTex = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    const x = c.getContext('2d');
+    x.fillStyle = '#5c84a8'; x.fillRect(0, 0, 128, 128);
+    x.fillStyle = '#385878';
+    for (let i = 0; i < 128; i += 14) x.fillRect(i, 14, 6, 100);
+    x.fillStyle = '#9ec4e6'; x.fillRect(0, 0, 128, 14); x.fillRect(0, 114, 128, 14);
+    const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(6, 1);
+    return t;
+  })();
+
+  const trainMatRed = mat(0x285680, .4, .2), trainMatBlue = mat(0x1f6fe0, .4, .2);
+  const trainBodyMat = new THREE.MeshStandardMaterial({ map: trainSideTex, roughness: 0.4, metalness: 0.15 });
+  const glassMat = mat(0x1b2942, .15, .6);
+  const barrierOrange = mat(0xff7a14, .5), barrierWhite = mat(0xf5f5f5, .5), metalMat = mat(0x707685, .4, .6);
+  const coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.14, 18); coinGeo.rotateX(Math.PI / 2);
+  const coinMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0x664400, roughness: 0.25, metalness: 0.75 });
+
+  function createObstacleMesh(o) {
+    const g = new THREE.Group();
+    if (o.t === 'train') {
+      const len = o.len * 1.85;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.55, len), trainBodyMat);
+      body.position.set(0, 1.42, -len / 2); body.castShadow = true; body.receiveShadow = true; g.add(body);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.22, len - 0.1), mat(0x8fb3d4, 0.45));
+      roof.position.set(0, 2.75, -len / 2); g.add(roof);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.34, len + 0.02), o.c ? trainMatRed : trainMatBlue);
+      stripe.position.set(0, 0.85, -len / 2); g.add(stripe);
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.78, 0.08), glassMat);
+      wind.position.set(0, 1.88, 0.02); g.add(wind);
+      for (const sx of [-0.6, 0.6]) {
+        const light = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0xfff7b8 }));
+        light.rotation.x = Math.PI / 2; light.position.set(sx, 0.52, 0.02); g.add(light);
+      }
+    } else if (o.t === 'low') {
+      for (const sx of [-0.75, 0.75]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.22), metalMat);
+        leg.position.set(sx, 0.47, 0); leg.castShadow = true; g.add(leg);
+      }
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.52, 0.24), barrierOrange);
+      bar.position.set(0, 0.72, 0); bar.castShadow = true; g.add(bar);
+      const mid = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.2, 0.26), barrierWhite);
+      mid.position.set(0, 0.72, 0); g.add(mid);
+    } else {
+      for (const sx of [-0.85, 0.85]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 0.22), metalMat);
+        post.position.set(sx, 1.17, 0); post.castShadow = true; g.add(post);
+      }
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.62, 0.26), barrierOrange);
+      topBar.position.set(0, 1.88, 0); topBar.castShadow = true; g.add(topBar);
+      const mid = new THREE.Mesh(new THREE.BoxGeometry(1.97, 0.22, 0.28), barrierWhite);
+      mid.position.set(0, 1.88, 0); g.add(mid);
+    }
+    g.position.set(o.l * LANE_W, 0, -o.z * 1.85);
+    scene.add(g); o.mesh = g;
+  }
+
+  const MAXZ = 65;
+  let run = false, idle = true, last = 0;
+  let obs = [], coins = [], speed = 14, dist = 0, run_c = 0, lane = 1, tx = 0, y = 0, vy = 0, slide = 0, tm = 0, nextSpawn = 28;
+  let boardTimer = 0, lastTapTime = 0;
+
+  function clearEntities() {
+    for (const o of obs) if (o.mesh) scene.remove(o.mesh);
+    for (const c of coins) if (c.mesh) scene.remove(c.mesh);
+    obs = []; coins = [];
+  }
+
+  function reset() {
+    clearEntities();
+    speed = 14; dist = 0; run_c = 0; lane = 1; tx = 0; y = 0; vy = 0; slide = 0; tm = 0; nextSpawn = 26;
+    boardTimer = 0; hoverBoard.visible = false;
+    updateHud();
+  }
+
+  function addCoin(l, z, h) {
+    const m = new THREE.Mesh(coinGeo, coinMat);
+    m.castShadow = true; m.position.set(l * LANE_W, 0.75 + h * 1.35, -z * 1.85);
+    scene.add(m); coins.push({ l, z, h, mesh: m });
+  }
+
+  function spawn() {
+    const l = Math.floor(Math.random() * 3) - 1, r = Math.random(), z = MAXZ;
+    if (r < .35) { const o = { t: 'train', l, z, len: 5, c: Math.random() < .5 ? 1 : 0 }; createObstacleMesh(o); obs.push(o); }
+    else if (r < .60) { const o = { t: 'low', l, z, len: .6 }; createObstacleMesh(o); obs.push(o); }
+    else if (r < .82) { const o = { t: 'high', l, z, len: .6 }; createObstacleMesh(o); obs.push(o); }
+    else { const air = Math.random() < .5 ? 0 : .9; for (let i = 0; i < 6; i++) addCoin(l, z + i * 1.6, air); }
+    if (Math.random() < .45) {
+      const l2 = (l + 1 + Math.floor(Math.random() * 2)) % 3 - 1;
+      for (let i = 0; i < 5; i++) addCoin(l2, z + 2 + i * 1.5, 0);
+    }
+  }
+
+  function updateHud() {
+    const scoreStr = String(Math.floor(dist * 10)).padStart(6, '0');
+    $('hDist').innerHTML = '<span id="sb-badge">x1</span>' + scoreStr;
+    $('hCoin').textContent = '🪙 ' + run_c + ' (total ' + bank + ')';
+    $('hBest').textContent = boardTimer > 0 ? '🛹 ' + Math.ceil(boardTimer) + 's' : '🏆 ' + hi + 'm';
+  }
+
+  function activateBoard() {
+    if (!run || boardTimer > 0) return;
+    boardTimer = 14;
+    hoverBoard.visible = true;
+    snd(520, .25, 'sawtooth', .08, 1100);
+  }
+
+  function die() {
+    if (boardTimer > 0) {
+      boardTimer = 0;
+      hoverBoard.visible = false;
+      snd(260, .25, 'triangle', .12, 100);
+      obs = obs.filter(o => {
+        if (o.z < 6) { if (o.mesh) scene.remove(o.mesh); return false; }
+        return true;
+      });
+      return;
+    }
+
+    run = false; idle = false;
+    if (activeAction) activeAction.paused = true;
+    snd(180, .5, 'sawtooth', .14, 40);
+    const score = Math.floor(dist);
+    if (score > hi) { hi = score; sv('tr_hi', hi); }
+    sv('tr_coins', bank); updateHud();
+    $('fin').innerHTML = 'Distância: <b>' + score + 'm</b><br>Moedas: <b>' + run_c + '</b> (total ' + bank + ')<br>Recorde: <b>' + hi + 'm</b>';
+    setTimeout(() => $('over').classList.remove('hide'), 550);
+  }
+
+  function animatePlayer(dt) {
+    if (mixer) mixer.update(dt);
+
+    const py = y * 0.015;
+    playerMesh.position.set(tx * LANE_W, py, 0);
+    const targetTilt = ((lane - 1) - tx) * -0.26;
+    playerMesh.rotation.z += (targetTilt - playerMesh.rotation.z) * Math.min(1, dt * 14);
+
+    if (boardTimer > 0) {
+      boardTimer -= dt;
+      hoverBoard.visible = true;
+      hoverBoard.rotation.z = Math.sin(tm * 8) * 0.14;
+      hoverBoard.rotation.y = Math.sin(tm * 4) * 0.18;
+      if (boardTimer <= 0) {
+        boardTimer = 0;
+        hoverBoard.visible = false;
+        hoverBoard.rotation.set(0, 0, 0);
+      }
+    }
+
+    if (!model3D) return;
+
+    // Eleva levemente o personagem para pisar exatamente em cima da lixa do skate
+    model3D.position.y = boardTimer > 0 ? 0.16 : 0;
+
+    if (slide > 0) {
+      model3D.scale.set(1.0, 0.48, 1.0);
+      model3D.rotation.x = -0.45;
+    } else {
+      model3D.scale.set(0.95, 0.95, 0.95);
+      model3D.rotation.x = 0;
+      if (activeAction) {
+        activeAction.paused = false;
+        if (!run && idle) {
+          activeAction.timeScale = 0.45;
+          model3D.rotation.y = Math.PI;
+        } else if (run) {
+          if (boardTimer > 0 && y <= 0) {
+            // Pose de surfista de lado em cima do skate
+            activeAction.timeScale = 0.25;
+            model3D.rotation.y = Math.PI + 0.55;
+          } else {
+            model3D.rotation.y = Math.PI;
+            activeAction.timeScale = y > 0 ? 0.45 : (1.1 + (speed - 14) * 0.025);
+          }
+        }
+      }
+    }
+  }
+
+  function upd(dt) {
+    tm += dt;
+    speed = Math.min(40, 14 + dist * .012);
+    dist += speed * dt * .6;
+    const mv = speed * dt;
+
+    tx += (lane - 1 - tx) * Math.min(1, dt * 14);
+    if (y > 0 || vy > 0) {
+      vy -= 2600 * dt;
+      y += vy * dt;
+      if (y <= 0) { y = 0; vy = 0; }
+    }
+    if (slide > 0) slide -= dt;
+
+    const wz = mv * 1.85;
+    for (const s of sleepers) { s.position.z += wz; if (s.position.z > 14) s.position.z -= 152; }
+    for (const p of props) { p.position.z += wz; if (p.position.z > 16) p.position.z -= 152; }
+
+    nextSpawn -= mv;
+    if (nextSpawn <= 0) { spawn(); nextSpawn = 14 + Math.random() * 10 - Math.min(8, speed * .12); }
+
+    for (const o of obs) { o.z -= mv; if (o.mesh) o.mesh.position.z = -o.z * 1.85; }
+    for (const c of coins) {
+      c.z -= mv;
+      if (c.mesh) { c.mesh.position.z = -c.z * 1.85; c.mesh.rotation.y = tm * 4.5 + c.z; }
+    }
+
+    obs = obs.filter(o => { if (o.z + o.len < -2) { if (o.mesh) scene.remove(o.mesh); return false; } return true; });
+    coins = coins.filter(c => { if (c.z < -2) { if (c.mesh) scene.remove(c.mesh); return false; } return true; });
+
+    const pl = lane - 1;
+    for (const o of obs) {
+      if (o.l !== pl && Math.abs(o.l - tx) > .55) continue;
+      if (o.z > .5 || o.z + o.len < -.3) continue;
+      if (o.t === 'train' || (o.t === 'low' && y < 90) || (o.t === 'high' && slide <= 0)) return die();
+    }
+
+    for (let i = coins.length - 1; i >= 0; i--) {
+      const c = coins[i];
+      if (c.l === pl && c.z < .95 && c.z > -.95 && (c.h === 0 ? y < 120 : y > 30)) {
+        if (c.mesh) scene.remove(c.mesh);
+        coins.splice(i, 1); run_c++; bank++; sv('tr_coins', bank);
+        snd(900, .12, 'square', .06, 1500);
+      }
+    }
+
+    camera.position.x += (tx * LANE_W * 0.55 - camera.position.x) * Math.min(1, dt * 8);
+    camera.position.y += (4.1 + y * 0.008 - camera.position.y) * Math.min(1, dt * 8);
+    camera.lookAt(tx * LANE_W * 0.35, 1.4 + y * 0.005, -14);
+    updateHud();
+  }
+
+  function frame(t) {
+    const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
+    if (run) upd(dt);
+    else if (idle) {
+      tm += dt;
+      for (const s of sleepers) { s.position.z += dt * 6; if (s.position.z > 14) s.position.z -= 152; }
+      for (const p of props) { p.position.z += dt * 6; if (p.position.z > 16) p.position.z -= 152; }
+      if (playerMesh) playerMesh.rotation.y = Math.sin(tm * 0.8) * 0.35;
+    }
+    animatePlayer(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  function jump() { if (!run) return; if (y <= 0) { vy = 900; y = 1; slide = 0; snd(380, .2, 'sine', .08, 760); } }
+  function slid() { if (!run) return; if (y > 0) vy = -1100; slide = .6; snd(300, .18, 'triangle', .08, 120); }
+  function go(d) { if (!run) return; const n = lane + d; if (n < 0 || n > 2) return; lane = n; snd(500, .08, 'square', .04, 650); }
+
+  addEventListener('keydown', e => {
+    const k = e.key;
+    if (k === 'ArrowLeft' || k === 'a') go(-1);
+    else if (k === 'ArrowRight' || k === 'd') go(1);
+    else if (k === 'ArrowUp' || k === 'w' || k === ' ') jump();
+    else if (k === 'ArrowDown' || k === 's') slid();
+  });
+  addEventListener('dblclick', activateBoard);
+
+  let sx, sy, sd = false;
+  addEventListener('touchstart', e => {
+    const now = Date.now();
+    if (now - lastTapTime < 280) activateBoard();
+    lastTapTime = now;
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; sd = true;
+  }, { passive: false });
+
+  addEventListener('touchmove', e => {
+    if (e.target.closest('.ov')) return;
+    e.preventDefault(); if (!sd) return;
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+    if (Math.abs(dx) > Math.abs(dy)) go(dx > 0 ? 1 : -1);
+    else if (dy < 0) jump(); else slid();
+    sd = false;
+  }, { passive: false });
+  addEventListener('touchend', () => { sd = false; });
+
+  function menuTxt() { $('rec').textContent = 'Recorde: ' + hi + 'm  •  🪙 ' + bank + '  •  ' + CH[sel].n; }
+  function chars() {
+    $('cc').textContent = '🪙 ' + bank + ' moedas';
+    const L = $('list'); L.innerHTML = '';
+    CH.forEach((ch, i) => {
+      const own = owned.includes(i), d = document.createElement('div'), sw = document.createElement('div'), nm = document.createElement('div'), b = document.createElement('button');
+      d.className = 'card' + (i == sel ? ' on' : '') + (!own && bank < ch.p ? ' no' : '');
+      sw.className = 'swatch'; sw.style.background = ch.vest; sw.textContent = ch.icon;
+      nm.textContent = ch.n;
+      b.textContent = own ? (i == sel ? '✔ Equipado' : 'Usar') : '🪙 ' + ch.p;
+      b.onclick = () => {
+        if (own) sel = i;
+        else if (bank >= ch.p) { bank -= ch.p; owned.push(i); sel = i; }
+        else { snd(150, .15, 'sawtooth', .06); return; }
+        sv('tr_coins', bank); sv('tr_owned', owned); sv('tr_sel', sel);
+        applyCharacterColors(CH[sel]);
+        snd(700, .1, 'square', .05, 1000); chars();
+      };
+      d.append(sw, nm, b); L.appendChild(d);
+    });
+  }
+
+  function start() {
+    reset(); run = true; idle = false;
+    playerMesh.rotation.y = 0;
+    if (activeAction) activeAction.paused = false;
+    $('menu').classList.add('hide'); $('over').classList.add('hide');
+    if (AC && AC.state === 'suspended') AC.resume();
+    snd(600, .15, 'square', .06, 900);
+  }
+
+  $('play').onclick = start; $('again').onclick = start;
+  $('chb').onclick = () => { $('menu').classList.add('hide'); $('chs').classList.remove('hide'); chars(); };
+  $('back').onclick = () => { $('chs').classList.add('hide'); $('menu').classList.remove('hide'); menuTxt(); };
+  $('mn').onclick = () => { $('over').classList.add('hide'); $('menu').classList.remove('hide'); reset(); idle = true; menuTxt(); };
+
+  menuTxt(); reset(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
