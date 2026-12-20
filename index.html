@@ -688,8 +688,71 @@ window.addEventListener('DOMContentLoaded', () => {
     $('mn').onclick = () => { $('over').classList.add('hide'); $('menu').classList.remove('hide'); reset(); idle = true; menuTxt(); };
 
     menuTxt(); reset(); requestAnimationFrame(frame);
+      // =========================================================================
+    // ============ PATCH FINAL: AGACHAMENTO SEM AFUNDAR + CORRIDA =============
+    // =========================================================================
+    let hasBones = false;
+    setTimeout(() => {
+      hasBones = Object.values(bones).some(b => b !== null);
+    }, 1500);
+
+    animatePlayer = function(dt) {
+      if (mixer) mixer.update(dt);
+
+      const py = y * 0.015;
+      playerMesh.position.set(tx * LANE_W, py, 0);
+      const targetTilt = ((lane - 1) - tx) * -0.26;
+      playerMesh.rotation.z += (targetTilt - playerMesh.rotation.z) * Math.min(1, dt * 14);
+
+      const onBoard = boardTimer > 0;
+      if (onBoard) {
+        boardTimer -= dt;
+        hoverBoard.visible = true;
+        hoverBoard.rotation.z = Math.sin(tm * 8) * 0.1;
+        if (boardTimer <= 0) { boardTimer = 0; hoverBoard.visible = false; }
+      }
+
+      if (slide > 0) {
+        // Mantém os pés em cima do chão/skate sem afundar e dobra para trás como carrinho
+        charHolder.scale.set(1.06, 0.56, 1.06);
+        charHolder.rotation.y = onBoard ? 0.65 : 0;
+        charHolder.rotation.x = -0.35;
+        charHolder.position.y = onBoard ? 0.18 : 0.05;
+        if (hasBones && !mixer) poseBones('slide', tm * 15);
+      } else if (y > 0) {
+        charHolder.scale.set(1, 1, 1);
+        charHolder.rotation.y = onBoard ? 0.85 : 0;
+        charHolder.rotation.x = -0.25;
+        charHolder.position.y = onBoard ? 0.18 : 0.05;
+        if (hasBones && !mixer) poseBones('jump', tm * 15);
+      } else if (onBoard) {
+        charHolder.scale.set(1, 1, 1);
+        charHolder.rotation.y = 0.85;
+        charHolder.rotation.x = 0;
+        charHolder.position.y = 0.16 + Math.sin(tm * 8) * 0.03;
+        if (hasBones && !mixer) poseBones('surf', tm * 8);
+      } else if (run) {
+        const p = tm * 16;
+        // Se o modelo não tiver ossos internos, simula passadas rápidas com balanço e impulso
+        const stepBounce = Math.abs(Math.sin(p));
+        charHolder.scale.set(1 + stepBounce * 0.04, 1 - stepBounce * 0.05, 1);
+        charHolder.rotation.y = Math.sin(p) * 0.18;
+        charHolder.rotation.x = 0.18 + Math.cos(p * 2) * 0.05;
+        charHolder.rotation.z = Math.cos(p) * 0.08;
+        charHolder.position.y = stepBounce * 0.22;
+        if (hasBones && !mixer) poseBones('run', p);
+      } else {
+        charHolder.scale.set(1, 1, 1);
+        charHolder.rotation.y = 0;
+        charHolder.rotation.x = 0;
+        charHolder.rotation.z = 0;
+        charHolder.position.y = Math.abs(Math.sin(tm * 2.2)) * 0.04;
+        if (hasBones && !mixer) poseBones('idle', tm * 2);
+      }
+    };
   }
 });
 </script>
 </body>
 </html>
+
