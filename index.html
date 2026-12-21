@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Trilho Runner 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;touch-action:none;background:#1a2b50;font-family:Arial,sans-serif}
+#game{position:fixed;inset:0;width:100vw;height:100vh}
+
+/* HUD durante a corrida */
+#hud{position:fixed;top:0;left:0;right:0;padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5;color:#fff;font-weight:900;text-shadow:0 3px 0 #000}
+.hud-box{background:rgba(12,22,52,.72);border:2px solid rgba(255,255,255,.35);border-radius:14px;padding:8px 14px;font-size:16px;line-height:1.35}
+#sb-badge{display:inline-block;background:#ffd23f;color:#1a1a1a;padding:2px 8px;border-radius:8px;margin-right:6px;font-weight:900}
+
+/* Telas sobrepostas */
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at center,rgba(18,34,78,.88),rgba(8,14,35,.96));color:#fff;text-align:center;gap:16px;padding:20px;z-index:10}
+
+/* Tela 1: Início limpo com personagem parado e "TOQUE PARA JOGAR" */
+#menu{background:transparent!important;justify-content:flex-end!important;padding-bottom:13vh!important;cursor:pointer}
+#statusTxt{background:rgba(0,0,0,.68);padding:10px 18px;border-radius:14px;font-size:16px;font-weight:bold}
+#tapPrompt{font-size:28px;font-weight:900;color:#fff;text-shadow:0 4px 0 #000,0 0 20px rgba(255,210,63,.85);letter-spacing:1px;animation:pulseTap 1.2s infinite ease-in-out}
+@keyframes pulseTap{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.08);opacity:.82}}
+
+/* Tela 3: Game Over com pontuação, nível e botões lado a lado (Jogar + Casinha) */
+.go-card{background:rgba(20,32,72,.92);border:3px solid #4c66c4;border-radius:24px;padding:22px 24px;width:min(90vw,360px);box-shadow:0 12px 30px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:12px}
+.go-title{font-size:34px;font-weight:900;color:#ff5a36;text-shadow:0 4px 0 #7a1f0d}
+.stat-row{display:flex;justify-content:space-between;align-items:center;background:rgba(10,18,45,.75);padding:10px 14px;border-radius:12px;font-size:18px;font-weight:bold}
+.stat-val{color:#ffd23f;font-size:21px;font-weight:900}
+.action-row{display:flex;gap:12px;width:min(90vw,360px);margin-top:4px}
+.btn-play{flex:1;font-size:22px;font-weight:900;padding:16px 20px;border:3px solid #fff;border-radius:22px;background:linear-gradient(#4cd964,#28a745);color:#fff;box-shadow:0 6px 0 #19692c}
+.btn-play:active{transform:translateY(4px);box-shadow:0 2px 0 #19692c}
+.btn-home{width:76px;font-size:28px;font-weight:900;padding:14px 0;border:3px solid #fff;border-radius:22px;background:linear-gradient(#3d85ff,#1d56d8);color:#fff;box-shadow:0 6px 0 #10338a;display:flex;align-items:center;justify-content:center}
+.btn-home:active{transform:translateY(4px);box-shadow:0 2px 0 #10338a}
+
+/* Tela 4: Casinha (Personagens / Estilos) */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(92vw,380px)}
+.card{background:rgba(25,36,82,.92);border:3px solid #4458b0;border-radius:18px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:16px;font-weight:bold}
+.card.on{border-color:#ffd23f;background:rgba(45,58,120,.95)}
+.swatch{width:54px;height:54px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:26px}
+.card button{font-size:14px;font-weight:900;padding:8px 16px;border:0;border-radius:20px;background:linear-gradient(#ff7340,#e63e19);color:#fff;box-shadow:0 3px 0 #99220a}
+.card.no button{background:#555;box-shadow:0 3px 0 #333}
+.btn-back{font-size:20px;font-weight:900;padding:14px 44px;border:3px solid #fff;border-radius:30px;background:linear-gradient(#4cd964,#28a745);color:#fff;box-shadow:0 6px 0 #19692c}
+.btn-back:active{transform:translateY(4px);box-shadow:0 2px 0 #19692c}
+
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<!-- HUD na corrida -->
+<div id="hud" class="hide">
+  <div class="hud-box"><div id="hDist"><span id="sb-badge">x1</span>000000</div><div id="hCoin">🪙 0</div></div>
+  <div class="hud-box" id="hBest">🏆 0m</div>
+</div>
+
+<!-- TELA 1: INÍCIO (Personagem parado + Toque para jogar) -->
+<div id="menu" class="ov">
+  <p id="statusTxt">Carregando personagem 3D...</p>
+  <div id="tapPrompt" class="hide">TOQUE PARA JOGAR</div>
+</div>
+
+<!-- TELA 3: DERROTA / BATEU -->
+<div id="over" class="ov hide">
+  <div class="go-card">
+    <div class="go-title">FIM DE CORRIDA</div>
+    <div class="stat-row"><span>Distância</span><span class="stat-val" id="goDist">0m</span></div>
+    <div class="stat-row"><span>Recorde</span><span class="stat-val" id="goBest">0m</span></div>
+    <div class="stat-row"><span>Nível</span><span class="stat-val" id="goLevel">Nível 1</span></div>
+    <div class="stat-row"><span>Moedas</span><span class="stat-val" id="goCoins">🪙 0</span></div>
+  </div>
+  <div class="action-row">
+    <button id="again" class="btn-play">JOGAR</button>
+    <button id="homeBtn" class="btn-home" aria-label="Casinha">🏠</button>
+  </div>
+</div>
+
+<!-- TELA 4: CASINHA (Trocar Personagem / Estilo) -->
+<div id="chs" class="ov hide">
+  <h1 style="font-size:28px;color:#ffd23f;text-shadow:0 4px 0 #b86b00">PERSONAGENS</h1>
+  <p id="cc" style="font-size:17px;font-weight:bold"></p>
+  <div class="grid" id="list"></div>
+  <button id="back" class="btn-back">VOLTAR</button>
+</div>
+
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+  const $ = id => document.getElementById(id);
+  const base = ['htt','ps://','cdn.js','delivr.net/','npm/three','@0.146.0/'].join('');
+  const s1 = document.createElement('script');
+  s1.src = base + 'build/three.min.js';
+  s1.onload = () => {
+    const s2 = document.createElement('script');
+    s2.src = base + 'examples/js/loaders/GLTFLoader.js';
+    s2.onload = () => startApp();
+    s2.onerror = () => { $('statusTxt').textContent = 'Erro ao carregar leitor 3D.'; };
+    document.head.appendChild(s2);
+  };
+  s1.onerror = () => { $('statusTxt').textContent = 'Sem conexão para carregar o motor 3D.'; };
+  document.head.appendChild(s1);
+
+  function startApp() {
+    const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+    const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+    let hi = ls('tr_hi', 0);
+    let bank = ls('tr_coins', 0);
+    let totalDist = ls('tr_total_dist', 0);
+    let owned = ls('tr_owned', [0]);
+    let sel = ls('tr_sel', 0);
+
+    let AC = null;
+    function snd(f, d, t, v, s) {
+      try {
+        if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+        const o = AC.createOscillator(), a = AC.createGain();
+        o.type = t || 'square';
+        o.frequency.setValueAtTime(f, AC.currentTime);
+        if (s) o.frequency.exponentialRampToValueAtTime(s, AC.currentTime + d);
+        a.gain.setValueAtTime(v || .07, AC.currentTime);
+        a.gain.exponentialRampToValueAtTime(.001, AC.currentTime + d);
+        o.connect(a); a.connect(AC.destination); o.start(); o.stop(AC.currentTime + d);
+      } catch (e) {}
+    }
+
+    const CH = [
+      { n: 'Ben 10 Clássico', p: 0, icon: '⌚', tint: null, board: 0x28a745 },
+      { n: 'Ben Ultra Azul', p: 60, icon: '⚡', tint: 0x66ccff, board: 0x00e5ff },
+      { n: 'Ben Dourado', p: 150, icon: '👑', tint: 0xffdf6b, board: 0xffd23f },
+      { n: 'Ben Sombrio', p: 300, icon: '🥷', tint: 0x9988aa, board: 0x9b51e0 }
+    ];
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x3ea6ff);
+    scene.fog = new THREE.Fog(0x7cc8ff, 45, 145);
+
+    const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 160);
+    camera.position.set(0, 3.2, 5.8);
+    camera.lookAt(0, 1.1, -6);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    $('game').appendChild(renderer.domElement);
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x3c4b75, 1.15));
+    const sun = new THREE.DirectionalLight(0xfff5dc, 1.4);
+    sun.position.set(14, 26, 16);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 90;
+    const dCam = 24;
+    sun.shadow.camera.left = -dCam; sun.shadow.camera.right = dCam;
+    sun.shadow.camera.top = dCam; sun.shadow.camera.bottom = -dCam;
+    scene.add(sun);
+
+    const mat = (c, r = .7, m = .05) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+    const LANE_W = 2.4;
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 220), mat(0x8c7b6b, .9));
+    ground.rotation.x = -Math.PI / 2; ground.position.z = -80; ground.receiveShadow = true;
+    worldGroup.add(ground);
+
+    for (const s of [-1, 1]) {
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(6, 0.35, 220), mat(0xb8bec9, .85));
+      sw.position.set(s * 7.2, 0.17, -80); sw.receiveShadow = true; worldGroup.add(sw);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, 220), mat(0xffd23f, .6));
+      curb.position.set(s * 4.2, 0.2, -80); worldGroup.add(curb);
+    }
+
+    const railMat = mat(0xd8e0ea, .25, .85);
+    for (const l of [-1, 0, 1]) {
+      for (const r of [-0.55, 0.55]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 220), railMat);
+        rail.position.set(l * LANE_W + r, 0.12, -80); rail.receiveShadow = true; worldGroup.add(rail);
+      }
+    }
+
+    const sleepers = [];
+    const sleeperGeo = new THREE.BoxGeometry(1.75, 0.08, 0.38);
+    const sleeperMat = mat(0x6e472b, .9);
+    for (let z = 12; z > -140; z -= 1.6) {
+      const row = new THREE.Group();
+      for (const l of [-1, 0, 1]) {
+        const m = new THREE.Mesh(sleeperGeo, sleeperMat);
+        m.position.set(l * LANE_W, 0.04, 0); m.receiveShadow = true; row.add(m);
+      }
+      row.position.z = z; scene.add(row); sleepers.push(row);
+    }
+
+    const props = [];
+    function makeSubwayScenery(z, idx) {
+      const g = new THREE.Group();
+      for (const s of [-1, 1]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.4, 9.6), mat(0xd9381e, 0.65));
+        wall.position.set(s * 5.2, 2.2, 0); wall.castShadow = true; wall.receiveShadow = true;
+        g.add(wall);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.35, 9.6), mat(0xff5733, 0.5));
+        trim.position.set(s * 5.15, 4.45, 0);
+        g.add(trim);
+        for (let k = -3; k <= 3; k += 3) {
+          const bush = new THREE.Mesh(new THREE.SphereGeometry(1.45 + ((idx + k) % 2) * 0.35, 12, 10), mat(0x6ab023, 0.8));
+          bush.position.set(s * 5.4, 5.2, k); bush.scale.set(1.1, 0.85, 1.2);
+          g.add(bush);
+        }
+      }
+      if (idx % 2 === 0) {
+        for (const wy of [8.2, 9.1]) {
+          const wire = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.04, 0.04), mat(0x1e2430, 0.9));
+          wire.position.set(0, wy, 0);
+          g.add(wire);
+        }
+      }
+      g.position.z = z; scene.add(g); props.push(g);
+    }
+    for (let i = 0; i < 16; i++) makeSubwayScenery(10 - i * 9.5, i);
+
+    const playerMesh = new THREE.Group();
+    scene.add(playerMesh);
+
+    function buildSkateboard() {
+      const sb = new THREE.Group();
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x1e222b, roughness: 0.75 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.5 });
+      const graphicMat = new THREE.MeshStandardMaterial({ color: 0x28a745, roughness: 0.35, metalness: 0.2 });
+
+      const mid = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.045, 1.25), deckMat);
+      mid.position.y = 0.13; mid.castShadow = true;
+      const midBottom = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.02, 1.25), graphicMat);
+      midBottom.position.y = 0.105;
+      sb.add(mid, midBottom);
+
+      for (const dir of [-1, 1]) {
+        const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.045, 16), deckMat);
+        tip.position.set(0, 0.17, dir * 0.72);
+        tip.rotation.x = dir * -0.26;
+        tip.castShadow = true;
+        const tipWood = new THREE.Mesh(new THREE.CylinderGeometry(0.385, 0.385, 0.02, 16), woodMat);
+        tipWood.position.set(0, 0.155, dir * 0.72);
+        tipWood.rotation.x = dir * -0.26;
+        sb.add(tip, tipWood);
+
+        const truck = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.82, 10), mat(0xcfd8e3, 0.25, 0.85));
+        truck.rotation.z = Math.PI / 2;
+        truck.position.set(0, 0.075, dir * 0.52);
+        sb.add(truck);
+
+        for (const sx of [-0.42, 0.42]) {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.09, 14), mat(0xfff3d6, 0.35));
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(sx, 0.075, dir * 0.52);
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.095, 10), graphicMat);
+          cap.rotation.z = Math.PI / 2;
+          cap.position.set(sx, 0.075, dir * 0.52);
+          sb.add(wheel, cap);
+        }
+      }
+      sb.userData.graphicMat = graphicMat;
+      return sb;
+    }
+
+    const hoverBoard = buildSkateboard();
+    hoverBoard.visible = false;
+    playerMesh.add(hoverBoard);
+
+    const charHolder = new THREE.Group();
+    playerMesh.add(charHolder);
+
+    let model3D = null;
+    let rigReady = false;
+    let b = {};
+    let restPos = {};
+    let restQuat = {};
+    let armAxis = 'z';
+    let armSign = 1;
+
+    function applyStyle(ch) {
+      hoverBoard.userData.graphicMat.color.setHex(ch.board);
+      if (!model3D) return;
+      model3D.traverse(o => {
+        if (o.isMesh && o.material) {
+          if (ch.tint) o.material.color.setHex(ch.tint);
+          else o.material.color.setHex(0xffffff);
+        }
+      });
+    }
+
+    function showMenuReady() {
+      $('statusTxt').classList.add('hide');
+      $('tapPrompt').classList.remove('hide');
+    }
+
+    function initPureMotion(root) {
+      b = {};
+      restPos = {};
+      restQuat = {};
+
+      root.traverse(o => {
+        if (!o.isBone) return;
+        const n = o.name.toLowerCase();
+
+        if (!b.hips && /hips|pelvis|root/.test(n)) b.hips = o;
+        else if (!b.spine && /spine1|spine2|chest|torso/.test(n)) b.spine = o;
+        else if (!b.head && /head/.test(n) && !/top|end/.test(n)) b.head = o;
+
+        if (/left|l_|_l|\.l/.test(n)) {
+          if (!b.armL && /arm|shoulder/.test(n) && !/fore|lower|hand|clav/.test(n)) b.armL = o;
+          else if (!b.foreL && /forearm|lowerarm|elbow/.test(n)) b.foreL = o;
+          else if (!b.thighL && /upleg|thigh/.test(n)) b.thighL = o;
+          else if (!b.shinL && /leg|shin|calf/.test(n) && !/up|thigh|foot/.test(n)) b.shinL = o;
+          else if (!b.footL && /foot/.test(n) && !/toe/.test(n)) b.footL = o;
+        }
+
+        if (/right|r_|_r|\.r/.test(n)) {
+          if (!b.armR && /arm|shoulder/.test(n) && !/fore|lower|hand|clav/.test(n)) b.armR = o;
+          else if (!b.foreR && /forearm|lowerarm|elbow/.test(n)) b.foreR = o;
+          else if (!b.thighR && /upleg|thigh/.test(n)) b.thighR = o;
+          else if (!b.shinR && /leg|shin|calf/.test(n) && !/up|thigh|foot/.test(n)) b.shinR = o;
+          else if (!b.footR && /foot/.test(n) && !/toe/.test(n)) b.footR = o;
+        }
+      });
+
+      for (const k in b) {
+        if (b[k]) {
+          restPos[k] = b[k].position.clone();
+          restQuat[k] = b[k].quaternion.clone();
+        }
+      }
+
+      if (b.armL && b.foreL) {
+        root.updateMatrixWorld(true);
+        const shY = new THREE.Vector3().setFromMatrixPosition(b.armL.matrixWorld).y;
+        let minY = Infinity;
+
+        for (const ax of ['x', 'y', 'z']) {
+          for (const sg of [1, -1]) {
+            b.armL.quaternion.copy(restQuat.armL);
+            if (ax === 'x') b.armL.rotateX(sg * 1.3);
+            if (ax === 'y') b.armL.rotateY(sg * 1.3);
+            if (ax === 'z') b.armL.rotateZ(sg * 1.3);
+            root.updateMatrixWorld(true);
+            const elY = new THREE.Vector3().setFromMatrixPosition(b.foreL.matrixWorld).y;
+            if (elY < minY && elY < shY) {
+              minY = elY;
+              armAxis = ax;
+              armSign = sg;
+            }
+          }
+        }
+        b.armL.quaternion.copy(restQuat.armL);
+      }
+
+      rigReady = true;
+    }
+
+    function rot(k, rx, ry, rz) {
+      const bone = b[k];
+      if (!bone || !restQuat[k]) return;
+      bone.quaternion.copy(restQuat[k]);
+      if (rx) bone.rotateX(rx);
+      if (ry) bone.rotateY(ry);
+      if (rz) bone.rotateZ(rz);
+    }
+
+    function armPose(k, downAngle, swingX) {
+      const bone = b[k];
+      if (!bone || !restQuat[k]) return;
+      bone.quaternion.copy(restQuat[k]);
+      const sg = k.endsWith('R') ? -armSign : armSign;
+      if (armAxis === 'x') bone.rotateX(sg * downAngle);
+      else if (armAxis === 'y') bone.rotateY(sg * downAngle);
+      else bone.rotateZ(sg * downAngle);
+      if (swingX) bone.rotateX(swingX);
+    }
+
+    const loader = new THREE.GLTFLoader();
+    loader.load(
+      './scene.gltf',
+      (gltf) => {
+        model3D = gltf.scene;
+        model3D.rotation.y = Math.PI;
+
+        const box = new THREE.Box3().setFromObject(model3D);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const sc = 1.50 / maxDim;
+        model3D.scale.set(sc, sc, sc);
+
+        const boxScaled = new THREE.Box3().setFromObject(model3D);
+        const center = new THREE.Vector3();
+        boxScaled.getCenter(center);
+        model3D.position.set(-center.x, -boxScaled.min.y, -center.z);
+
+        model3D.traverse(o => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+
+        charHolder.add(model3D);
+        initPureMotion(model3D);
+        applyStyle(CH[sel]);
+        showMenuReady();
+      },
+      undefined,
+      (err) => {
+        $('statusTxt').textContent = 'Aviso: ' + (err && err.message ? err.message : 'erro ao ler scene.gltf');
+        setTimeout(showMenuReady, 1500);
+      }
+    );
+
+    const trainSideTex = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const x = c.getContext('2d');
+      x.fillStyle = '#89a7c2'; x.fillRect(0, 0, 128, 128);
+      x.fillStyle = '#5c7a96';
+      for (let i = 0; i < 128; i += 16) x.fillRect(i, 12, 7, 104);
+      x.fillStyle = '#b8d0e6'; x.fillRect(0, 0, 128, 14); x.fillRect(0, 114, 128, 14);
+      const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(6, 1);
+      return t;
+    })();
+
+    const trainMatRed = mat(0xd6342c, .45, .15), trainMatBlue = mat(0x1f6fe0, .45, .15);
+    const trainBodyMat = new THREE.MeshStandardMaterial({ map: trainSideTex, roughness: 0.4, metalness: 0.1 });
+    const glassMat = mat(0x1b2942, .15, .6);
+    const barrierOrange = mat(0xff7a14, .5), barrierWhite = mat(0xf5f5f5, .5), metalMat = mat(0x707685, .4, .6);
+    const coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.14, 18); coinGeo.rotateX(Math.PI / 2);
+    const coinMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0x664400, roughness: 0.25, metalness: 0.75 });
+
+    function createObstacleMesh(o) {
+      const g = new THREE.Group();
+      if (o.t === 'train') {
+        const len = o.len * 1.85;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.55, len), trainBodyMat);
+        body.position.set(0, 1.42, -len / 2); body.castShadow = true; body.receiveShadow = true; g.add(body);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.34, len + 0.02), o.c ? trainMatRed : trainMatBlue);
+        stripe.position.set(0, 0.85, -len / 2); g.add(stripe);
+        const wind = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.78, 0.08), glassMat);
+        wind.position.set(0, 1.88, 0.02); g.add(wind);
+        for (const sx of [-0.6, 0.6]) {
+          const light = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0xfff7b8 }));
+          light.rotation.x = Math.PI / 2; light.position.set(sx, 0.52, 0.02); g.add(light);
+        }
+      } else if (o.t === 'low') {
+        for (const sx of [-0.75, 0.75]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.22), metalMat);
+          leg.position.set(sx, 0.47, 0); leg.castShadow = true; g.add(leg);
+        }
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.52, 0.24), barrierOrange);
+        bar.position.set(0, 0.72, 0); bar.castShadow = true; g.add(bar);
+        const mid = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.2, 0.26), barrierWhite);
+        mid.position.set(0, 0.72, 0); g.add(mid);
+      } else {
+        for (const sx of [-0.85, 0.85]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 0.22), metalMat);
+          post.position.set(sx, 1.17, 0); post.castShadow = true; g.add(post);
+        }
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.62, 0.26), barrierOrange);
+        topBar.position.set(0, 1.88, 0); topBar.castShadow = true; g.add(topBar);
+        const mid = new THREE.Mesh(new THREE.BoxGeometry(1.97, 0.22, 0.28), barrierWhite);
+        mid.position.set(0, 1.88, 0); g.add(mid);
+      }
+      g.position.set(o.l * LANE_W, 0, -o.z * 1.85);
+      scene.add(g); o.mesh = g;
+    }
+
+    const MAXZ = 65;
+    let run = false, idle = true, last = 0;
+    let obs = [], coins = [], speed = 14, dist = 0, run_c = 0;
+    let lane = 1, prevLane = 1, tx = 0, y = 0, vy = 0, slide = 0, tm = 0, nextSpawn = 28;
+    let boardTimer = 0, lastTapTime = 0, stumbleShake = 0;
+
+    function clearEntities() {
+      for (const o of obs) if (o.mesh) scene.remove(o.mesh);
+      for (const c of coins) if (c.mesh) scene.remove(c.mesh);
+      obs = []; coins = [];
+    }
+
+    function reset() {
+      clearEntities();
+      speed = 14; dist = 0; run_c = 0; lane = 1; prevLane = 1; tx = 0; y = 0; vy = 0; slide = 0; tm = 0; nextSpawn = 26;
+      boardTimer = 0; hoverBoard.visible = false; stumbleShake = 0;
+      updateHud();
+    }
+
+    function addCoin(l, z, h) {
+      const m = new THREE.Mesh(coinGeo, coinMat);
+      m.castShadow = true; m.position.set(l * LANE_W, 0.75 + h * 1.35, -z * 1.85);
+      scene.add(m); coins.push({ l, z, h, mesh: m });
+    }
+
+    function spawn() {
+      const l = Math.floor(Math.random() * 3) - 1, r = Math.random(), z = MAXZ;
+      if (r < .34) { const o = { t: 'train', l, z, len: 5, c: Math.random() < .5 ? 1 : 0 }; createObstacleMesh(o); obs.push(o); }
+      else if (r < .60) { const o = { t: 'low', l, z, len: .6 }; createObstacleMesh(o); obs.push(o); }
+      else if (r < .84) { const o = { t: 'high', l, z, len: .6 }; createObstacleMesh(o); obs.push(o); }
+      else { const air = Math.random() < .5 ? 0 : .9; for (let i = 0; i < 6; i++) addCoin(l, z + i * 1.6, air); }
+      if (Math.random() < .42) {
+        const l2 = (l + 1 + Math.floor(Math.random() * 2)) % 3 - 1;
+        for (let i = 0; i < 5; i++) addCoin(l2, z + 2 + i * 1.5, 0);
+      }
+    }
+
+    function updateHud() {
+      const scoreStr = String(Math.floor(dist * 10)).padStart(6, '0');
+      $('hDist').innerHTML = '<span id="sb-badge">x1</span>' + scoreStr;
+      $('hCoin').textContent = '🪙 ' + run_c;
+      $('hBest').textContent = boardTimer > 0 ? '🛹 ' + Math.ceil(boardTimer) + 's' : '🏆 ' + hi + 'm';
+    }
+
+    function activateBoard() {
+      if (!run || boardTimer > 0) return;
+      boardTimer = 14;
+      hoverBoard.visible = true;
+      snd(520, .25, 'sawtooth', .08, 1100);
+    }
+
+    function die() {
+      if (boardTimer > 0) {
+        boardTimer = 0;
+        hoverBoard.visible = false;
+        snd(260, .25, 'triangle', .12, 100);
+        obs = obs.filter(o => {
+          if (o.z < 6) { if (o.mesh) scene.remove(o.mesh); return false; }
+          return true;
+        });
+        return;
+      }
+
+      run = false;
+      idle = false;
+      $('hud').classList.add('hide');
+      snd(180, .5, 'sawtooth', .14, 40);
+
+      const score = Math.floor(dist);
+      if (score > hi) { hi = score; sv('tr_hi', hi); }
+      totalDist += score;
+      sv('tr_total_dist', totalDist);
+      sv('tr_coins', bank);
+
+      const level = Math.max(1, Math.floor(totalDist / 250) + 1);
+
+      $('goDist').textContent = score + 'm';
+      $('goBest').textContent = hi + 'm';
+      $('goLevel').textContent = 'Nível ' + level;
+      $('goCoins').textContent = '🪙 ' + run_c + ' (total ' + bank + ')';
+
+      setTimeout(() => $('over').classList.remove('hide'), 450);
+    }
+
+    function animatePlayer(dt) {
+      const py = y * 0.015;
+      playerMesh.position.set(tx * LANE_W, py, 0);
+      const targetTilt = ((lane - 1) - tx) * -0.26;
+      playerMesh.rotation.z += (targetTilt - playerMesh.rotation.z) * Math.min(1, dt * 14);
+
+      const onBoard = boardTimer > 0;
+      if (onBoard) {
+        boardTimer -= dt;
+        hoverBoard.visible = true;
+        hoverBoard.rotation.z = Math.sin(tm * 8) * 0.1;
+        if (boardTimer <= 0) { boardTimer = 0; hoverBoard.visible = false; }
+      }
+
+      charHolder.scale.set(1, 1, 1);
+
+      if (rigReady && b.hips && restPos.hips) {
+        b.hips.position.copy(restPos.hips);
+      }
+
+      if (slide > 0) {
+        charHolder.rotation.y = onBoard ? 0.65 : 0;
+        charHolder.rotation.x = 0.06;
+        charHolder.position.y = onBoard ? 0.14 : 0;
+
+        if (rigReady) {
+          if (b.hips && restPos.hips) b.hips.position.y = restPos.hips.y * 0.46;
+          rot('hips', 0.12, 0, 0);
+          rot('spine', 0.22, 0, 0);
+          rot('head', -0.32, 0, 0);
+
+          armPose('armL', 1.28, -0.35);
+          armPose('armR', 1.28, -0.35);
+          rot('foreL', -1.05, 0, 0);
+          rot('foreR', -1.05, 0, 0);
+
+          rot('thighL', -1.58, 0.12, 0);
+          rot('shinL', 2.35, 0, 0);
+          rot('footL', -0.7, 0, 0);
+
+          rot('thighR', -1.48, -0.12, 0);
+          rot('shinR', 2.25, 0, 0);
+          rot('footR', -0.7, 0, 0);
+        }
+      } else if (y > 0) {
+        charHolder.rotation.y = onBoard ? 0.85 : 0;
+        charHolder.rotation.x = -0.12;
+        charHolder.position.y = onBoard ? 0.16 : 0;
+
+        if (rigReady) {
+          rot('hips', 0, 0, 0);
+          rot('spine', 0.15, 0, 0);
+          rot('head', -0.1, 0, 0);
+
+          armPose('armL', 0.9, -0.75);
+          armPose('armR', 0.9, -0.75);
+          rot('foreL', -0.85, 0, 0);
+          rot('foreR', -0.85, 0, 0);
+
+          rot('thighL', -1.2, 0, 0);
+          rot('shinL', 1.8, 0, 0);
+          rot('footL', -0.3, 0, 0);
+
+          rot('thighR', 0.35, 0, 0);
+          rot('shinR', 0.9, 0, 0);
+          rot('footR', 0.2, 0, 0);
+        }
+      } else if (onBoard) {
+        const sway = Math.sin(tm * 8) * 0.08;
+        charHolder.rotation.y = 0.85;
+        charHolder.rotation.x = 0;
+        charHolder.position.y = 0.16 + Math.sin(tm * 8) * 0.03;
+
+        if (rigReady) {
+          if (b.hips && restPos.hips) b.hips.position.y = restPos.hips.y * 0.88;
+          rot('hips', 0, 0, 0);
+          rot('spine', 0.12, -0.45, sway);
+          rot('head', 0, 0.4, 0);
+
+          armPose('armL', 0.95, 0.15);
+          armPose('armR', 0.95, -0.15);
+          rot('foreL', -0.45, 0, 0);
+          rot('foreR', -0.45, 0, 0);
+
+          rot('thighL', -0.45, 0, 0.15);
+          rot('shinL', 0.8, 0, 0);
+          rot('footL', -0.25, 0, 0);
+
+          rot('thighR', -0.35, 0, -0.15);
+          rot('shinR', 0.7, 0, 0);
+          rot('footR', -0.25, 0, 0);
+        }
+      } else if (run) {
+        const p = tm * 15;
+        const sL = Math.sin(p);
+        const sR = Math.sin(p + Math.PI);
+        const cL = Math.cos(p);
+        const cR = Math.cos(p + Math.PI);
+
+        charHolder.rotation.y = sL * 0.07;
+        charHolder.rotation.x = 0.12;
+        charHolder.position.y = Math.abs(cL) * 0.09;
+
+        if (rigReady) {
+          rot('hips', 0.05, sL * 0.15, cL * 0.04);
+          rot('spine', 0.18, -sL * 0.18, 0);
+          rot('head', -0.18, sL * 0.05, 0);
+
+          armPose('armL', 1.38, -sL * 0.85);
+          armPose('armR', 1.38, -sR * 0.85);
+          rot('foreL', -1.25 - Math.max(0, -sL) * 0.35, 0, 0);
+          rot('foreR', -1.25 - Math.max(0, -sR) * 0.35, 0, 0);
+
+          rot('thighL', sL * 1.0, 0, 0);
+          rot('thighR', sR * 1.0, 0, 0);
+          rot('shinL', Math.max(0.15, -cL * 1.55 + 0.5), 0, 0);
+          rot('shinR', Math.max(0.15, -cR * 1.55 + 0.5), 0, 0);
+          rot('footL', sL * 0.35, 0, 0);
+          rot('footR', sR * 0.35, 0, 0);
+        }
+      } else {
+        // Tela 1: Parado respirando natural
+        const br = Math.sin(tm * 2.5) * 0.03;
+        charHolder.rotation.y = 0;
+        charHolder.rotation.x = 0;
+        charHolder.position.y = Math.abs(Math.sin(tm * 2.2)) * 0.015;
+
+        if (rigReady) {
+          rot('hips', 0, 0, 0);
+          rot('spine', 0.04 + br, 0, 0);
+          rot('head', 0, Math.sin(tm * 1.1) * 0.08, 0);
+
+          armPose('armL', 1.42 + br, 0.06);
+          armPose('armR', 1.42 + br, 0.06);
+          rot('foreL', -0.25, 0, 0);
+          rot('foreR', -0.25, 0, 0);
+
+          rot('thighL', 0, 0, 0);
+          rot('shinL', 0.05, 0, 0);
+          rot('thighR', 0, 0, 0);
+          rot('shinR', 0.05, 0, 0);
+        }
+      }
+    }
+
+    function upd(dt) {
+      tm += dt;
+      speed = Math.min(40, 14 + dist * .012);
+      dist += speed * dt * .6;
+      const mv = speed * dt;
+
+      tx += (lane - 1 - tx) * Math.min(1, dt * 14);
+      if (y > 0 || vy > 0) {
+        vy -= 2600 * dt;
+        y += vy * dt;
+        if (y <= 0) { y = 0; vy = 0; }
+      }
+      if (slide > 0) slide -= dt;
+      if (stumbleShake > 0) stumbleShake -= dt * 6;
+
+      const wz = mv * 1.85;
+      for (const s of sleepers) { s.position.z += wz; if (s.position.z > 14) s.position.z -= 152; }
+      for (const p of props) { p.position.z += wz; if (p.position.z > 16) p.position.z -= 152; }
+
+      nextSpawn -= mv;
+      if (nextSpawn <= 0) { spawn(); nextSpawn = 14 + Math.random() * 10 - Math.min(8, speed * .12); }
+
+      for (const o of obs) { o.z -= mv; if (o.mesh) o.mesh.position.z = -o.z * 1.85; }
+      for (const c of coins) {
+        c.z -= mv;
+        if (c.mesh) { c.mesh.position.z = -c.z * 1.85; c.mesh.rotation.y = tm * 4.5 + c.z; }
+      }
+
+      obs = obs.filter(o => { if (o.z + o.len < -2) { if (o.mesh) scene.remove(o.mesh); return false; } return true; });
+      coins = coins.filter(c => { if (c.z < -2) { if (c.mesh) scene.remove(c.mesh); return false; } return true; });
+
+      const pl = lane - 1;
+      for (const o of obs) {
+        if (o.l !== pl && Math.abs(o.l - tx) > .55) continue;
+        if (o.z > .5 || o.z + o.len < -.3) continue;
+
+        // Se tentou mudar para a faixa onde já tem um trem do lado (batida lateral), impede a passagem e empurra de volta
+        if (o.t === 'train' && lane !== prevLane && Math.abs((lane - 1) - tx) > 0.28) {
+          lane = prevLane;
+          stumbleShake = 0.35;
+          snd(220, .14, 'triangle', .1, 90);
+          continue;
+        }
+
+        if (o.t === 'train' || (o.t === 'low' && y < 90) || (o.t === 'high' && slide <= 0)) return die();
+      }
+
+      for (let i = coins.length - 1; i >= 0; i--) {
+        const c = coins[i];
+        if (c.l === pl && c.z < .95 && c.z > -.95 && (c.h === 0 ? y < 120 : y > 30)) {
+          if (c.mesh) scene.remove(c.mesh);
+          coins.splice(i, 1); run_c++; bank++; sv('tr_coins', bank);
+          snd(900, .12, 'square', .06, 1500);
+        }
+      }
+
+      const shakeX = stumbleShake > 0 ? Math.sin(tm * 45) * stumbleShake * 0.25 : 0;
+      camera.position.x += (tx * LANE_W * 0.55 + shakeX - camera.position.x) * Math.min(1, dt * 8);
+      camera.position.y += (4.9 + y * 0.008 - camera.position.y) * Math.min(1, dt * 8);
+      camera.lookAt(tx * LANE_W * 0.35, 1.5 + y * 0.005, -12);
+      updateHud();
+    }
+
+    function frame(t) {
+      const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
+      if (run) {
+        upd(dt);
+      } else if (idle) {
+        // Tela 1: Personagem parado no trilho com câmera de frente/3-quartos
+        tm += dt;
+        playerMesh.position.set(0, 0, 0);
+        playerMesh.rotation.set(0, Math.PI + Math.sin(tm * 0.7) * 0.25, 0);
+        camera.position.x += (0 - camera.position.x) * Math.min(1, dt * 6);
+        camera.position.y += (2.3 - camera.position.y) * Math.min(1, dt * 6);
+        camera.position.z += (4.4 - camera.position.z) * Math.min(1, dt * 6);
+        camera.lookAt(0, 1.05, 0);
+      }
+      animatePlayer(dt);
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+
+    function jump() { if (!run) return; if (y <= 0) { vy = 900; y = 1; slide = 0; snd(380, .2, 'sine', .08, 760); } }
+    function slid() { if (!run) return; if (y > 0) vy = -1100; slide = .6; snd(300, .18, 'triangle', .08, 120); }
+    function go(d) {
+      if (!run) return;
+      const n = lane + d;
+      if (n < 0 || n > 2) return;
+      prevLane = lane;
+      lane = n;
+      snd(500, .08, 'square', .04, 650);
+    }
+
+    addEventListener('keydown', e => {
+      const k = e.key;
+      if (k === 'ArrowLeft' || k === 'a') go(-1);
+      else if (k === 'ArrowRight' || k === 'd') go(1);
+      else if (k === 'ArrowUp' || k === 'w' || k === ' ') jump();
+      else if (k === 'ArrowDown' || k === 's') slid();
+    });
+    addEventListener('dblclick', activateBoard);
+
+    let sx, sy, sd = false;
+    addEventListener('touchstart', e => {
+      const now = Date.now();
+      if (now - lastTapTime < 280) activateBoard();
+      lastTapTime = now;
+      const t = e.touches[0]; sx = t.clientX; sy = t.clientY; sd = true;
+    }, { passive: false });
+
+    addEventListener('touchmove', e => {
+      if (e.target.closest('.ov')) return;
+      e.preventDefault(); if (!sd) return;
+      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+      if (Math.abs(dx) > Math.abs(dy)) go(dx > 0 ? 1 : -1);
+      else if (dy < 0) jump(); else slid();
+      sd = false;
+    }, { passive: false });
+    addEventListener('touchend', () => { sd = false; });
+
+    function chars() {
+      $('cc').textContent = '🪙 ' + bank + ' moedas disponíveis';
+      const L = $('list'); L.innerHTML = '';
+      CH.forEach((ch, i) => {
+        const own = owned.includes(i);
+        const d = document.createElement('div');
+        const sw = document.createElement('div');
+        const nm = document.createElement('div');
+        const b = document.createElement('button');
+
+        d.className = 'card' + (i == sel ? ' on' : '') + (!own && bank < ch.p ? ' no' : '');
+        sw.className = 'swatch';
+        sw.style.background = '#' + ch.board.toString(16).padStart(6, '0');
+        sw.textContent = ch.icon;
+        nm.textContent = ch.n;
+        b.textContent = own ? (i == sel ? '✔ Em uso' : 'Trocar') : '🪙 ' + ch.p;
+
+        b.onclick = () => {
+          if (own) {
+            sel = i;
+          } else if (bank >= ch.p) {
+            bank -= ch.p;
+            owned.push(i);
+            sel = i;
+          } else {
+            snd(150, .15, 'sawtooth', .06);
+            return;
+          }
+          sv('tr_coins', bank);
+          sv('tr_owned', owned);
+          sv('tr_sel', sel);
+          applyStyle(CH[sel]);
+          snd(700, .1, 'square', .05, 1000);
+          chars();
+        };
+        d.append(sw, nm, b);
+        L.appendChild(d);
+      });
+    }
+
+    function start() {
+      reset();
+      run = true;
+      idle = false;
+      playerMesh.rotation.set(0, 0, 0);
+      camera.position.set(0, 4.9, 8.2);
+      $('menu').classList.add('hide');
+      $('over').classList.add('hide');
+      $('chs').classList.add('hide');
+      $('hud').classList.remove('hide');
+      if (AC && AC.state === 'suspended') AC.resume();
+      snd(600, .15, 'square', .06, 900);
+    }
+
+    // Tocar em qualquer lugar da Tela 1 inicia a corrida
+    $('menu').onclick = () => {
+      if (!$('tapPrompt').classList.contains('hide')) start();
+    };
+
+    $('again').onclick = start;
+
+    // Botão da Casinha (Tela 3 -> Tela 4)
+    $('homeBtn').onclick = () => {
+      $('over').classList.add('hide');
+      $('chs').classList.remove('hide');
+      chars();
+    };
+
+    // Voltar da Casinha para a Tela 1 (ou Tela 3)
+    $('back').onclick = () => {
+      $('chs').classList.add('hide');
+      $('menu').classList.remove('hide');
+      reset();
+      idle = true;
+    };
+
+    reset();
+    requestAnimationFrame(frame);
+  }
+});
+</script>
+</body>
+</html>
